@@ -247,7 +247,7 @@ async function xenithRequest<T>(
     timeoutMs: options.timeoutMs,
   });
 
-  if (response.status === 403 && fallback) {
+  if ((response.status === 401 || response.status === 403) && fallback) {
     response = await xenithFetchRaw(pathWithQuery, {
       method: options.method,
       bodyText,
@@ -272,6 +272,7 @@ async function xenithRequest<T>(
         ? errObj.message.trim()
         : `Xenithpay request failed (${response.status}).`;
     const code = typeof errObj.code === 'string' ? errObj.code : 'XENITH_ERROR';
+    console.error('xenith_api_error', { pathWithQuery, mode: getXenithMode(), status: response.status, code, msg });
     throw new XenithApiError(msg, response.status, code);
   }
 
