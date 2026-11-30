@@ -1,6 +1,7 @@
 import {enabledShippingCouriers} from '@/lib/shipping/couriers';
 import {sealedDisplayCard} from '@/lib/market/sealed-products';
 import {env} from 'cloudflare:workers';
+(globalThis as Record<string,unknown>).__vivreplayCfEnv=env;
 import {getCurrentUser} from '@/lib/server/auth';
 import type {Card} from '@/packages/card-data/catalog';
 import type {CollectionItem,SavedDeck,Listing} from '@/packages/domain';
