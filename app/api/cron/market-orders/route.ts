@@ -1,6 +1,6 @@
 import {env} from 'cloudflare:workers';
 import {db} from '@/lib/server/store';
-import {ipaymuExpiryTimestamp} from '@/lib/server/ipaymu';
+import {xenithExpiryTimestamp} from '@/lib/server/xenith';
 import {sendMarketEmailOnce} from '@/lib/server/market-notifications';
 import {paymentReminderDue,shippingReminderStage} from '@/lib/market/reminder-windows';
 import {marketShippingDeadline} from '@/lib/market/shipping-deadline';
@@ -29,7 +29,7 @@ export async function POST(request:Request){
     let details:Record<string,unknown>={};
     try{const parsed=JSON.parse(order.details) as unknown;if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))details=parsed as Record<string,unknown>}catch{}
     const paymentExpiry=typeof details.ipaymuPaymentMethod==='string'
-      ?ipaymuExpiryTimestamp(details.ipaymuPaymentExpiresAt,details.ipaymuPaymentCreatedAt,order.updatedAt)
+      ?xenithExpiryTimestamp(details.ipaymuPaymentExpiresAt,details.ipaymuPaymentCreatedAt,order.updatedAt)
       :null;
     const storedExpiry=order.expiresAt?Date.parse(`${order.expiresAt.replace(' ','T')}Z`):NaN;
     const expiresAt=paymentExpiry??(Number.isFinite(storedExpiry)?storedExpiry:null);

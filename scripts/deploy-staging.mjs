@@ -61,11 +61,11 @@ function getStagingSecretNames() {
 
 function stageConfig(base, existingSecrets) {
   const config = structuredClone(base);
-  const sandboxVa = process.env.VIVREPLAY_STAGING_IPAYMU_VA?.trim();
-  const sandboxKey = process.env.VIVREPLAY_STAGING_IPAYMU_API_KEY?.trim();
+  const sandboxReadAk = process.env.VIVREPLAY_STAGING_XENITH_READ_ACCESS_KEY?.trim() || process.env.XENITH_READ_ACCESS_KEY?.trim();
+  const sandboxReadSk = process.env.VIVREPLAY_STAGING_XENITH_READ_SECRET_KEY?.trim() || process.env.XENITH_READ_SECRET_KEY?.trim();
   const hasSandboxCredentials = Boolean(
-    (sandboxVa && sandboxKey) ||
-    (existingSecrets.has("IPAYMU_VA") && existingSecrets.has("IPAYMU_API_KEY")),
+    (sandboxReadAk && sandboxReadSk) ||
+    (existingSecrets.has("XENITH_READ_ACCESS_KEY") && existingSecrets.has("XENITH_READ_SECRET_KEY")),
   );
   const hasBiteshipKey = Boolean(
     process.env.VIVREPLAY_STAGING_BITESHIP_API_KEY?.trim() ||
@@ -82,6 +82,7 @@ function stageConfig(base, existingSecrets) {
     ...config.vars,
     BETTER_AUTH_URL: process.env.VIVREPLAY_STAGING_URL?.trim() || "https://staging.invalid",
     VIVREPLAY_DEPLOY_ENV: "staging",
+    XENITH_MODE: "sandbox",
     IPAYMU_MODE: "sandbox",
     VIVREPLAY_MARKET_CHECKOUT_ENABLED: String(hasSandboxCredentials && hasBiteshipKey),
     VIVREPLAY_MARKET_SELLER_OPERATIONS_READY: String(hasBiteshipKey),
@@ -138,6 +139,11 @@ if (!stagingUrl) {
 }
 
 await ensureAuthSecret();
+await putSecret("XENITH_READ_ACCESS_KEY", process.env.VIVREPLAY_STAGING_XENITH_READ_ACCESS_KEY || process.env.XENITH_READ_ACCESS_KEY);
+await putSecret("XENITH_READ_SECRET_KEY", process.env.VIVREPLAY_STAGING_XENITH_READ_SECRET_KEY || process.env.XENITH_READ_SECRET_KEY);
+await putSecret("XENITH_WRITE_ACCESS_KEY", process.env.VIVREPLAY_STAGING_XENITH_WRITE_ACCESS_KEY || process.env.XENITH_WRITE_ACCESS_KEY);
+await putSecret("XENITH_WRITE_SECRET_KEY", process.env.VIVREPLAY_STAGING_XENITH_WRITE_SECRET_KEY || process.env.XENITH_WRITE_SECRET_KEY);
+await putSecret("XENITH_WEBHOOK_SIGNATURE_SECRET", process.env.VIVREPLAY_STAGING_XENITH_WEBHOOK_SIGNATURE_SECRET || process.env.XENITH_WEBHOOK_SIGNATURE_SECRET);
 await putSecret("IPAYMU_VA", process.env.VIVREPLAY_STAGING_IPAYMU_VA);
 await putSecret("IPAYMU_API_KEY", process.env.VIVREPLAY_STAGING_IPAYMU_API_KEY);
 await putSecret("BITESHIP_API_KEY", process.env.VIVREPLAY_STAGING_BITESHIP_API_KEY);

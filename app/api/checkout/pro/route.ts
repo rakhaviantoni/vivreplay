@@ -1,6 +1,6 @@
 import {db,errorResponse,guard,user,optionalUser,HttpError} from '@/lib/server/store';
 import {getCurrentUser} from '@/lib/server/auth';
-import {getEnabledIpaymuPaymentChannels,getIpaymuPaymentChannelChoices,getIpaymuPaymentChannels,hasMarketIpaymuPaymentConfig,ipaymuExpiryTimestamp,parseCheckoutTimestamp} from '@/lib/server/ipaymu';
+import {getEnabledXenithPaymentChannels,getXenithPaymentChannelChoices,getXenithPaymentChannels,hasMarketXenithPaymentConfig,xenithExpiryTimestamp,parseCheckoutTimestamp} from '@/lib/server/xenith';
 import {fetchMarketPolicies,MARKET_BUYER_FEE_CAP,MARKET_FREE_SOCIAL_POSTS_PER_WEEK,MARKET_PRO_SHIPPING_VOUCHERS_PER_MONTH,MARKET_PRO_SHIPPING_VOUCHERS_PER_YEAR,MARKET_PRO_SHIPPING_VOUCHER_SHARE,MARKET_PRO_SHIPPING_VOUCHER_CAP} from '@/lib/market/policy';
 import {getProPricing} from '@/lib/market/pro-pricing';
 import {getCreditWallet,spendCredits} from '@/lib/server/credits';
@@ -51,13 +51,13 @@ export async function GET(){
     const freePolicy=policies.free;
     const intro=await introStatus(profile?.id,true,pricing).catch(()=>({promoOpen:false,spotsRemaining:null,eligible:false,pendingOrderId:null,priorPaid:false}));
     const canBuyIntro=intro.eligible&&profile?.tier!=='pro';
-    const available=hasMarketIpaymuPaymentConfig()&&Boolean(pricing.amount&&pricing.durationDays);
-    let paymentChannels=[] as Awaited<ReturnType<typeof getIpaymuPaymentChannelChoices>>;
+    const available=hasMarketXenithPaymentConfig()&&Boolean(pricing.amount&&pricing.durationDays);
+    let paymentChannels=[] as Awaited<ReturnType<typeof getXenithPaymentChannelChoices>>;
     let paymentChannelStatus:'not_configured'|'provider_unavailable'|'settings_unavailable'|'no_active_channels'|'all_disabled'|'ready'='not_configured';
-    if(hasMarketIpaymuPaymentConfig()){
-      let reportedChannels:Awaited<ReturnType<typeof getIpaymuPaymentChannels>>=[];
-      try{reportedChannels=await getIpaymuPaymentChannels()}catch{paymentChannelStatus='provider_unavailable'}
-      if(reportedChannels.length){try{paymentChannels=await getIpaymuPaymentChannelChoices(database);paymentChannelStatus=paymentChannels.some(channel=>channel.available!==false)?'ready':'all_disabled'}catch{paymentChannelStatus='settings_unavailable'}}
+    if(hasMarketXenithPaymentConfig()){
+      let reportedChannels:Awaited<ReturnType<typeof getXenithPaymentChannels>>=[];
+      try{reportedChannels=await getXenithPaymentChannels()}catch{paymentChannelStatus='provider_unavailable'}
+      if(reportedChannels.length){try{paymentChannels=await getXenithPaymentChannelChoices(database);paymentChannelStatus=paymentChannels.some(channel=>channel.available!==false)?'ready':'all_disabled'}catch{paymentChannelStatus='settings_unavailable'}}
       else if(paymentChannelStatus!=='provider_unavailable')paymentChannelStatus='no_active_channels';
     }
     return Response.json({
@@ -136,12 +136,12 @@ export async function POST(request:Request){
       await sendMarketEmail(profile.id,'pro-activated','Market Pro',orderId,{membershipDays:durationDays,amount,currency:'IDR'}).catch(()=>{});
       return Response.json({id:orderId,paidWithCredits:true,balance:spend.balance,amount,billingPeriod},{status:200});
     }
-    if(!hasMarketIpaymuPaymentConfig()||!amount||!durationDays)throw new HttpError(503,'Market Pro checkout is temporarily unavailable.');
+    if(!hasMarketXenithPaymentConfig()||!amount||!durationDays)throw new HttpError(503,'Market Pro checkout is temporarily unavailable.');
     const paymentMethod=body.paymentMethod??'qris';
-    const paymentChannel=body.paymentChannel??'mpm';
-    if(!['va','cstore','qris','cc','paylater','ewallet'].includes(paymentMethod)||!(/^[a-z0-9_]{2,24}$/.test(paymentChannel)))throw new HttpError(400,'Choose a valid payment method.');
-    const channels=await getEnabledIpaymuPaymentChannels(db(),{forceRefresh:true}).catch(()=>[]);
-    if(!channels.some(channel=>channel.method===paymentMethod&&channel.channel===paymentChannel))throw new HttpError(409,'That payment option is temporarily unavailable. Choose another method.');
+    const paymentChannel=body.paymentChannel??'QRIS';
+    if(!['va','cstore','qris','cc','paylater','ewallet'].includes(paymentMethod)||!(/^[A-Za-z0-9._-]{2,32}$/.test(paymentChannel)))throw new HttpError(400,'Choose a valid payment method.');
+    const channels=await getEnabledXenithPaymentChannels(db(),{forceRefresh:true}).catch(()=>[]);
+    if(!channels.some(channel=>channel.method===paymentMethod&&channel.channel.toLowerCase()===paymentChannel.toLowerCase()))throw new HttpError(409,'That payment option is temporarily unavailable. Choose another method.');
     if(profile.tier==='pro'&&billingPeriod!=='yearly')throw new HttpError(409,'Your Pro membership is already active. Choose the annual plan to extend it.');
     const name=String(profile.display_name||account.name||account.email.split('@')[0]||'VivrePlay member').trim();
     const phone=String(profile.phone??'').replace(/[\s().-]/g,'');
@@ -159,7 +159,7 @@ export async function POST(request:Request){
       let pendingDetails:Record<string,unknown>={};
       try{const parsed=JSON.parse(pendingOrder.details) as unknown;if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))pendingDetails=parsed as Record<string,unknown>}catch{}
       const pendingPaymentExpiry=pendingDetails.ipaymuPaymentMethod
-        ?ipaymuExpiryTimestamp(pendingDetails.ipaymuPaymentExpiresAt,pendingDetails.ipaymuPaymentCreatedAt,pendingOrder.updatedAt)
+        ?xenithExpiryTimestamp(pendingDetails.ipaymuPaymentExpiresAt,pendingDetails.ipaymuPaymentCreatedAt,pendingOrder.updatedAt)
         :null;
       const pendingStoredExpiry=parseCheckoutTimestamp(pendingOrder.expiresAt,'Z');
       const pendingExpiry=pendingPaymentExpiry??(pendingStoredExpiry!==null&&Number.isFinite(pendingStoredExpiry)?pendingStoredExpiry:null);

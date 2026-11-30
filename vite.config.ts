@@ -48,6 +48,7 @@ const localBindingConfig = {
     BETTER_AUTH_URL: "https://vivreplay.com",
     NEXT_PUBLIC_SUPABASE_URL: "https://shqwaqxpxsyjafxdcibj.supabase.co",
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_yg4vygJx5VP-ecakkYF8WA_WTwBloIZ",
+    XENITH_MODE: "sandbox",
     IPAYMU_MODE: "sandbox",
     VIVREPLAY_MARKET_CHECKOUT_ENABLED: "true",
     VIVREPLAY_MARKET_SELLER_OPERATIONS_READY: "true",
@@ -83,12 +84,14 @@ export default defineConfig(async ({ command, mode }) => {
 
   const localEnv = loadEnv(mode, process.cwd(), "");
   if (command !== "serve") {
+    localBindingConfig.vars.XENITH_MODE = localEnv.XENITH_MODE?.trim() || "production";
     localBindingConfig.vars.IPAYMU_MODE = "production";
     localBindingConfig.vars.IPAYMU_EGRESS_PROXY_URL =
       "https://scan.vivreplay.com/api/ipaymu-egress";
     localBindingConfig.vars.VIVREPLAY_MARKET_LIVE_PAYMENTS_ENABLED = "true";
   }
   if (command === "serve") {
+    localBindingConfig.vars.XENITH_MODE = "sandbox";
     localBindingConfig.vars.IPAYMU_MODE = "sandbox";
     localBindingConfig.vars.VIVREPLAY_MARKET_LIVE_PAYMENTS_ENABLED = "false";
     localBindingConfig.vars.BETTER_AUTH_URL = "http://localhost:5173";
@@ -132,7 +135,19 @@ export default defineConfig(async ({ command, mode }) => {
 
     // Server-only local credential: Vite's Node env is separate from the
     // Cloudflare Worker env, so pass the shipping key into the dev binding.
-    for (const key of ["BITESHIP_API_KEY", "BITESHIP_WEBHOOK_SECRET", "BITESHIP_WEBHOOK_INSTALLATION_MODE", "PAYOUT_ACCOUNT_ENCRYPTION_KEY", "IPAYMU_VA", "IPAYMU_API_KEY"]) {
+    for (const key of [
+      "BITESHIP_API_KEY",
+      "BITESHIP_WEBHOOK_SECRET",
+      "BITESHIP_WEBHOOK_INSTALLATION_MODE",
+      "PAYOUT_ACCOUNT_ENCRYPTION_KEY",
+      "XENITH_READ_ACCESS_KEY",
+      "XENITH_READ_SECRET_KEY",
+      "XENITH_WRITE_ACCESS_KEY",
+      "XENITH_WRITE_SECRET_KEY",
+      "XENITH_WEBHOOK_SIGNATURE_SECRET",
+      "IPAYMU_VA",
+      "IPAYMU_API_KEY",
+    ]) {
       if (localEnv[key]?.trim()) {
         localBindingConfig.vars[key] = localEnv[key].trim();
       }

@@ -16,7 +16,7 @@ export function biteshipApiKey(){
   const sandbox=key.startsWith('biteship_test.');
   const live=key.startsWith('biteship_live.');
   if(staging&&!sandbox)return '';
-  if(!staging&&process.env.IPAYMU_MODE==='production'&&!live)return '';
+  if(!staging&&process.env.XENITH_MODE==='production'&&!live)return '';
   return key;
 }
 

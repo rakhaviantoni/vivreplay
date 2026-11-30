@@ -2,7 +2,7 @@ import {db,errorResponse,user,HttpError} from '@/lib/server/store';
 import {sendMarketEmail,sendMarketEmailOnce} from '@/lib/server/market-notifications';
 import {completeDeliveredMarketOrder} from '@/lib/server/market-order-fulfillment';
 import {marketCardThumbnails} from '@/lib/server/market-card-thumbnails';
-import {clearIpaymuPaymentAttempt,getIpaymuMode,getIpaymuTransaction,ipaymuCheckoutExpiresAt,ipaymuExpiryTimestamp,ipaymuPayableTotal,ipaymuQrImageUrl,parseCheckoutTimestamp} from '@/lib/server/ipaymu';
+import {clearXenithPaymentAttempt,getXenithMode,getXenithPayinDetail,xenithCheckoutExpiresAt,xenithExpiryTimestamp,xenithPayableTotal,parseCheckoutTimestamp} from '@/lib/server/xenith';
 import {marketShippingDeadline} from '@/lib/market/shipping-deadline';
 
 type OrderRow={id:string;kind:string;buyerId:string;sellerId:string|null;listingId:string|null;items:string;details:string;subtotal:number;sellerNetAmount:number|null;shippingFee:number;amount:number;currency:string;paymentId:string|null;status:string;expiresAt:string|null;createdAt:string|null;updatedAt:string|null;paidAt:string|null;title:string|null;deliveredAt:string|null;disputeStatus:string|null;trackingId:string|null};
@@ -30,7 +30,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
       ...(Array.isArray(details.ipaymuActiveTransactionIds)?details.ipaymuActiveTransactionIds.map(String):[]),
       String(details.ipaymuTransactionId??''),
       String(order.paymentId??''),
-    ].filter(value=>/^\d{3,20}$/.test(value)))].slice(0,5);
+    ].filter(value=>value.startsWith('payin-')))].slice(0,5);
     const paymentDetailsMissing=Boolean(order.paymentId&&details.ipaymuPaymentMethod!=='qris'&&!details.ipaymuCheckoutUrl&&!details.ipaymuPaymentNo);
     const attemptStatusRefreshDue=!Number.isFinite(lastAttemptStatusCheck)||Date.now()-lastAttemptStatusCheck>(paymentDetailsMissing?10_000:30_000);
     if(viewerRole==='buyer'&&order.status==='PENDING_PAYMENT'&&attemptIds.length>0&&attemptStatusRefreshDue){
@@ -38,15 +38,15 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
         const originalPaymentId=order.paymentId;
         const attempts=await Promise.all(attemptIds.map(async transactionId=>{
           try{
-            const gateway=await getIpaymuTransaction(transactionId);
-            const status=Number(gateway.Status);
-            if(!Number.isFinite(status)||(gateway.ReferenceId&&String(gateway.ReferenceId)!==order.id))return null;
-            return {transactionId,gateway,status};
+            const gateway=await getXenithPayinDetail(transactionId);
+            const rawStatus=String(gateway.status??'').toUpperCase();
+            if(!rawStatus||(gateway.referenceCode&&String(gateway.referenceCode)!==order.id))return null;
+            return {transactionId,gateway,rawStatus};
           }catch{return null}
         }));
         if(attempts.every((attempt):attempt is NonNullable<typeof attempt>=>attempt!==null)){
-          const successfulAttempt=attempts.find(attempt=>attempt.status===1||attempt.status===6);
-          const pendingAttempts=attempts.filter(attempt=>attempt.status===0);
+          const successfulAttempt=attempts.find(attempt=>attempt.rawStatus==='SUCCESS');
+          const pendingAttempts=attempts.filter(attempt=>attempt.rawStatus==='PENDING');
           const currentAttempt=pendingAttempts.find(attempt=>attempt.transactionId===String(details.ipaymuTransactionId??''));
           const selectedAttempt=successfulAttempt??currentAttempt??pendingAttempts[0]??null;
           details.ipaymuAttemptStatusCheckedAt=new Date().toISOString();
@@ -56,52 +56,43 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
           details.ipaymuPaymentAwaitingConfirmation=paymentAwaitingConfirmation;
           if(selectedAttempt){
             const {gateway,transactionId}=selectedAttempt;
-            const sessionId=String(gateway.SessionId??gateway.SessionID??transactionId);
-            const method=String(gateway.Via??details.ipaymuPaymentMethod??'').toLowerCase();
-            const channel=String(gateway.Channel??details.ipaymuPaymentChannel??'').toLowerCase();
-            const rawUrl=typeof gateway.Url==='string'?gateway.Url:null;
-            let checkoutUrl:string|null=null;
-            try{
-              if(rawUrl){
-                const parsed=new URL(rawUrl);
-                const sandbox=getIpaymuMode()==='sandbox';
-                const allowedHosts=sandbox?['sandbox.ipaymu.com','sandbox-payment.ipaymu.com']:['my.ipaymu.com','payment.ipaymu.com'];
-                if(parsed.protocol==='https:'&&!parsed.username&&!parsed.password&&(!parsed.port||parsed.port==='443')&&allowedHosts.includes(parsed.hostname))checkoutUrl=parsed.toString();
-              }
-            }catch{}
+            const rawMethod=String(gateway.paymentMethod??'').toUpperCase();
+            const method=rawMethod==='QR_CODE'?'qris':rawMethod==='VIRTUAL_ACCOUNT'?'va':rawMethod==='EWALLET'?'ewallet':rawMethod==='CREDIT_CARD'?'cc':String(details.ipaymuPaymentMethod??'qris').toLowerCase();
+            const channel=String(gateway.paymentChannel??details.ipaymuPaymentChannel??'QRIS');
+            const codeType=String(gateway.paymentCodeType??'').toUpperCase();
+            const paymentCode=typeof gateway.paymentCode==='string'?gateway.paymentCode:'';
             details.ipaymuPaymentMethod=method||details.ipaymuPaymentMethod;
             details.ipaymuPaymentChannel=channel||details.ipaymuPaymentChannel;
-            details.ipaymuPaymentName=String(details.ipaymuSelectedName??gateway.PaymentName??details.ipaymuPaymentName??channel.toUpperCase());
-            // Transaction lookups can omit VA instructions after the payment starts
-            // or completes. Keep the original checkout data when the field is absent.
-            details.ipaymuPaymentNo=gateway.PaymentNo==null?details.ipaymuPaymentNo??null:String(gateway.PaymentNo);
-            details.ipaymuCheckoutUrl=checkoutUrl??details.ipaymuCheckoutUrl??null;
+            details.ipaymuPaymentName=String(details.ipaymuSelectedName??details.ipaymuPaymentName??channel);
+            details.ipaymuPaymentNo=codeType==='ACCOUNT_NUMBER'&&paymentCode?paymentCode:details.ipaymuPaymentNo??null;
+            details.ipaymuPaymentQrString=(codeType==='QR_TEXT'||method==='qris')&&paymentCode?paymentCode:details.ipaymuPaymentQrString??null;
+            details.ipaymuCheckoutUrl=codeType==='PAYMENT_LINK'&&paymentCode?paymentCode:details.ipaymuCheckoutUrl??null;
             details.ipaymuTransactionId=transactionId;
-            details.ipaymuSessionId=sessionId;
-            details.ipaymuPaymentFee=Number.isFinite(Number(gateway.Fee))?Math.round(Number(gateway.Fee)):null;
-            details.ipaymuPaymentTotal=ipaymuPayableTotal(order.amount,method,details.ipaymuPaymentFee,gateway.Total);
-            details.ipaymuPaymentCreatedAt=gateway.CreatedDate??details.ipaymuPaymentCreatedAt;
-            details.ipaymuPaymentExpiresAt=gateway.ExpiredDate??details.ipaymuPaymentExpiresAt;
-            details.ipaymuMode=getIpaymuMode();
-            order.paymentId=sessionId;
-            if(gateway.ExpiredDate)order.expiresAt=String(gateway.ExpiredDate);
+            details.ipaymuSessionId=transactionId;
+            details.ipaymuPaymentFee=Number.isFinite(Number(gateway.feeAmount))?Math.round(Number(gateway.feeAmount)):null;
+            details.ipaymuPaymentTotal=xenithPayableTotal(order.amount,method,details.ipaymuPaymentFee,gateway.paymentAmount);
+            details.ipaymuPaymentCreatedAt=gateway.createdTime??details.ipaymuPaymentCreatedAt;
+            details.ipaymuPaymentExpiresAt=gateway.expirationTime??details.ipaymuPaymentExpiresAt;
+            details.ipaymuMode=getXenithMode();
+            order.paymentId=transactionId;
+            if(gateway.expirationTime)order.expiresAt=String(gateway.expirationTime);
           }else{
-            const expiredAttempt=attempts.find(attempt=>attempt.status===-2);
+            const expiredAttempt=attempts.find(attempt=>attempt.rawStatus==='EXPIRED');
             paymentAwaitingConfirmation=false;
             if(expiredAttempt){
               details.ipaymuPaymentAwaitingConfirmation=false;
               details.ipaymuExpiredByProviderAt=new Date().toISOString();
-              details.ipaymuPaymentExpiresAt=expiredAttempt.gateway.ExpiredDate??details.ipaymuPaymentExpiresAt;
+              details.ipaymuPaymentExpiresAt=expiredAttempt.gateway.expirationTime??details.ipaymuPaymentExpiresAt;
               order.status='EXPIRED';
               order.expiresAt=String(details.ipaymuPaymentExpiresAt??new Date().toISOString());
             }else{
-              details=clearIpaymuPaymentAttempt(details);
+              details=clearXenithPaymentAttempt(details);
               order.paymentId=null;
-              const checkoutExpiry=ipaymuCheckoutExpiresAt(details.ipaymuCheckoutExpiresAt,order.createdAt);
+              const checkoutExpiry=xenithCheckoutExpiresAt(details.ipaymuCheckoutExpiresAt,order.createdAt);
               if(checkoutExpiry)order.expiresAt=checkoutExpiry;
             }
           }
-          const saved=await database.prepare("UPDATE checkout_orders SET status=?,payment_id=?,details=?,expires_at=COALESCE(?,expires_at),updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PENDING_PAYMENT' AND payment_id IS ?").bind(order.status,order.paymentId,JSON.stringify(details),selectedAttempt?.gateway.ExpiredDate??order.expiresAt??null,order.id,originalPaymentId).run();
+          const saved=await database.prepare("UPDATE checkout_orders SET status=?,payment_id=?,details=?,expires_at=COALESCE(?,expires_at),updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PENDING_PAYMENT' AND payment_id IS ?").bind(order.status,order.paymentId,JSON.stringify(details),selectedAttempt?.gateway.expirationTime??order.expiresAt??null,order.id,originalPaymentId).run();
           if(!saved.meta.changes){
             const latest=await database.prepare('SELECT payment_id AS paymentId FROM checkout_orders WHERE id=?').bind(order.id).first<{paymentId:string|null}>();
             order.paymentId=latest?.paymentId??order.paymentId;
@@ -112,9 +103,9 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
             await sendMarketEmailOnce(order.buyerId,'pro-payment-expired','Market Pro',order.id,`payment-expired:${order.id}`);
           }
         }
-      }catch(error){console.error('ipaymu_attempt_status_refresh_failed',{orderId:order.id,error:error instanceof Error?error.message:'unknown'})}
+      }catch(error){console.error('xenith_attempt_status_refresh_failed',{orderId:order.id,error:error instanceof Error?error.message:'unknown'})}
     }
-    const paymentExpiry=order.paymentId&&details.ipaymuPaymentMethod?ipaymuExpiryTimestamp(details.ipaymuPaymentExpiresAt,details.ipaymuPaymentCreatedAt,order.updatedAt):null;
+    const paymentExpiry=order.paymentId&&details.ipaymuPaymentMethod?xenithExpiryTimestamp(details.ipaymuPaymentExpiresAt,details.ipaymuPaymentCreatedAt,order.updatedAt):null;
     const paymentExpiresAt=paymentExpiry===null?null:new Date(paymentExpiry).toISOString();
     // Earlier versions closed QRIS orders after the image's five-minute window.
     // Restore one of those orders only while iPaymu's transaction deadline is
@@ -185,12 +176,9 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
     const cartListingTitles=sourceIds.map(sourceId=>sourceTitles.get(sourceId)).filter((title):title is string=>Boolean(title));
     const displayTitle=cartListingTitles.length>1?`${cartListingTitles.slice(0,2).join(' + ')}${cartListingTitles.length>2?` + ${cartListingTitles.length-2} more listings`:''}`:order.title??'Market order';
     const paymentExpired=Boolean(order.paymentId&&details.ipaymuPaymentMethod)&&(order.status!=='PENDING_PAYMENT'||paymentExpiry===null||paymentExpiry<=Date.now());
-    const paymentTotal=ipaymuPayableTotal(order.amount,details.ipaymuPaymentMethod,details.ipaymuPaymentFee,details.ipaymuPaymentTotal);
-    const paymentMode=details.ipaymuMode??process.env.IPAYMU_MODE;
-    const paymentQrSource=viewerRole==='buyer'&&details.ipaymuPaymentMethod==='qris'&&!paymentExpired?ipaymuQrImageUrl(details.ipaymuPaymentQrImage,paymentMode):null;
-    // iPaymu's QR URL serves an HTML page with an embedded PNG, not an image
-    // response. Keep the browser same-origin and let the QR route extract it.
-    const paymentQrImage=details.ipaymuPaymentMethod==='qris'&&paymentQrSource?`/api/checkout/order/${encodeURIComponent(order.id)}/qris`:null;
+    const paymentTotal=xenithPayableTotal(order.amount,details.ipaymuPaymentMethod,details.ipaymuPaymentFee,details.ipaymuPaymentTotal);
+    const paymentMode=details.ipaymuMode??getXenithMode();
+    const paymentQrImage=null;
     const recoveryCheck=order.status==='PENDING_PAYMENT'&&!order.paymentId&&typeof details.ipaymuPaymentStartAttemptAt==='string'&&!details.ipaymuPaymentRecoveryCheckedAt;
     const paymentCreating=order.status==='PENDING_PAYMENT'&&Boolean(order.paymentId?.startsWith('CREATING:')||recoveryCheck);
     const hasActivePayment=order.status==='PENDING_PAYMENT'&&Boolean(order.paymentId&&!paymentCreating);

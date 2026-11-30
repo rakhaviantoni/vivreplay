@@ -1,6 +1,6 @@
 import {db,errorResponse} from '@/lib/server/store';
 import {isCurrentUserAdmin} from '@/lib/server/admin-auth';
-import {getIpaymuMerchantBalance,hasIpaymuPaymentConfig} from '@/lib/server/ipaymu';
+import {getXenithMerchantBalance,hasXenithPaymentConfig} from '@/lib/server/xenith';
 
 const SETTINGS_KEY='provider_operations_settings';
 const DEFAULT_THRESHOLD=500_000;
@@ -29,19 +29,19 @@ export async function GET(){
         FROM checkout_orders WHERE kind='MARKET' AND biteship_order_id IS NOT NULL AND created_at>=datetime('now','-29 days')
         GROUP BY substr(created_at,1,10) ORDER BY day`).all<{day:string;shipments:number;reportedCost:number}>(),
       database.prepare(`SELECT balance,mode,recorded_at AS recordedAt FROM provider_balance_snapshots
-        WHERE provider='ipaymu' AND recorded_at>=datetime('now','-89 days') ORDER BY recorded_at`).all<{balance:number;mode:string;recordedAt:string}>(),
+        WHERE provider='xenith' AND recorded_at>=datetime('now','-89 days') ORDER BY recorded_at`).all<{balance:number;mode:string;recordedAt:string}>(),
     ]);
     let balance:{merchantBalance:number;memberBalance:number;mode:string;checkedAt:string}|null=null;
     let balanceError:string|null=null;
-    if(hasIpaymuPaymentConfig()){
+    if(hasXenithPaymentConfig()){
       try{
-        balance=await getIpaymuMerchantBalance();
-        const previous=await database.prepare(`SELECT recorded_at AS recordedAt FROM provider_balance_snapshots WHERE provider='ipaymu' ORDER BY recorded_at DESC LIMIT 1`).first<{recordedAt:string}>();
+        balance=await getXenithMerchantBalance();
+        const previous=await database.prepare(`SELECT recorded_at AS recordedAt FROM provider_balance_snapshots WHERE provider='xenith' ORDER BY recorded_at DESC LIMIT 1`).first<{recordedAt:string}>();
         if(!previous||Date.now()-Date.parse(`${previous.recordedAt.replace(' ','T')}Z`)>4*60*60*1000){
-          await database.prepare(`INSERT INTO provider_balance_snapshots(id,provider,balance,currency,mode) VALUES(?, 'ipaymu', ?, 'IDR', ?)`).bind(crypto.randomUUID(),balance.merchantBalance,balance.mode).run();
+          await database.prepare(`INSERT INTO provider_balance_snapshots(id,provider,balance,currency,mode) VALUES(?, 'xenith', ?, 'IDR', ?)`).bind(crypto.randomUUID(),balance.merchantBalance,balance.mode).run();
         }
       }catch{balanceError='Balance check failed. The last saved reading is shown below.';}
-    }else balanceError='iPaymu credentials are not configured.';
+    }else balanceError='Xenithpay credentials are not configured.';
     const lastBalance=balance??(balanceHistory.results.length?{merchantBalance:balanceHistory.results.at(-1)!.balance,memberBalance:0,mode:balanceHistory.results.at(-1)!.mode,checkedAt:balanceHistory.results.at(-1)!.recordedAt}:null);
     const days=new Map<string,{day:string;shipments:number;reportedCost:number}>();
     const now=new Date();

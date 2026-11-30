@@ -1,5 +1,5 @@
 import {db,errorResponse,user} from '@/lib/server/store';
-import {ipaymuExpiryTimestamp,parseCheckoutTimestamp} from '@/lib/server/ipaymu';
+import {xenithExpiryTimestamp,parseCheckoutTimestamp} from '@/lib/server/xenith';
 import {sendMarketEmailOnce} from '@/lib/server/market-notifications';
 
 type MembershipOrder={id:string;status:string;amount:number;currency:string;createdAt:string;paidAt:string|null;paymentId:string|null;details:string;expiresAt:string|null;updatedAt:string|null};
@@ -18,7 +18,7 @@ export async function GET(){
       let details:Record<string,unknown>={};
       try{const parsed=JSON.parse(order.details) as unknown;if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))details=parsed as Record<string,unknown>}catch{}
       const paymentExpiry=details.ipaymuPaymentMethod
-        ?ipaymuExpiryTimestamp(details.ipaymuPaymentExpiresAt,details.ipaymuPaymentCreatedAt,order.updatedAt)
+        ?xenithExpiryTimestamp(details.ipaymuPaymentExpiresAt,details.ipaymuPaymentCreatedAt,order.updatedAt)
         :null;
       const storedExpiry=parseCheckoutTimestamp(order.expiresAt,'Z');
       const expiry=paymentExpiry??(storedExpiry!==null&&Number.isFinite(storedExpiry)?storedExpiry:null);

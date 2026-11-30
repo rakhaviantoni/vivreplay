@@ -3,7 +3,7 @@ import {z} from 'zod';
 import {db,ensureListingGlobalSchema,errorResponse,guard,user,HttpError} from '@/lib/server/store';
 import {convertMoney} from '@/lib/market/global';
 import {getCurrentUser} from '@/lib/server/auth';
-import {getEnabledIpaymuPaymentChannels,getIpaymuPaymentChannelChoices,getIpaymuMode,getIpaymuPaymentChannels,hasMarketIpaymuPaymentConfig} from '@/lib/server/ipaymu';
+import {getEnabledXenithPaymentChannels,getXenithPaymentChannelChoices,getXenithMode,getXenithPaymentChannels,hasMarketXenithPaymentConfig,normalizeXenithChannel} from '@/lib/server/xenith';
 import {biteshipDestination,isBiteshipAreaId} from '@/lib/shipping/biteship-area';
 import {marketParcel} from '@/lib/market/sealed-products';
 import {shippingRateOptions} from '@/lib/server/shipping-quote-cache';
@@ -21,12 +21,12 @@ const intlRecipientSchema=z.object({
   postalCode:z.string().trim().min(2).max(20),
   phone:z.string().trim().min(5).max(30),
 });
-const schema=z.object({listingId:z.string().min(1),offerId:z.string().min(1).optional(),items:z.array(checkoutItem.extend({listingId:z.string().optional()})).min(1).max(600),lines:z.array(z.object({listingId:z.string().min(1),items:z.array(checkoutItem).min(1).max(60)})).max(10).optional(),shippingMode:z.enum(['DOMESTIC_BITESHIP','INTERNATIONAL_FLAT']).default('DOMESTIC_BITESHIP'),intlRecipient:intlRecipientSchema.optional(),courierName:z.string().min(1).optional(),courierServiceName:z.string().min(1).optional(),courierCode:z.string().min(1).optional(),courierServiceCode:z.string().min(1).optional(),courierType:z.string().min(1).optional(),shippingFee:z.number().int().nonnegative().optional(),shippingInsurance:z.boolean().default(false),useShippingVoucher:z.boolean().default(true),payWithCredits:z.boolean().optional(),applyCredits:z.boolean().optional(),paymentMethod:z.enum(['va','cstore','qris','cc','paylater','ewallet']).default('qris'),paymentChannel:z.string().regex(/^[a-z0-9_]{2,24}$/).default('mpm')});
+const schema=z.object({listingId:z.string().min(1),offerId:z.string().min(1).optional(),items:z.array(checkoutItem.extend({listingId:z.string().optional()})).min(1).max(600),lines:z.array(z.object({listingId:z.string().min(1),items:z.array(checkoutItem).min(1).max(60)})).max(10).optional(),shippingMode:z.enum(['DOMESTIC_BITESHIP','INTERNATIONAL_FLAT']).default('DOMESTIC_BITESHIP'),intlRecipient:intlRecipientSchema.optional(),courierName:z.string().min(1).optional(),courierServiceName:z.string().min(1).optional(),courierCode:z.string().min(1).optional(),courierServiceCode:z.string().min(1).optional(),courierType:z.string().min(1).optional(),shippingFee:z.number().int().nonnegative().optional(),shippingInsurance:z.boolean().default(false),useShippingVoucher:z.boolean().default(true),payWithCredits:z.boolean().optional(),applyCredits:z.boolean().optional(),paymentMethod:z.enum(['va','cstore','qris','cc','paylater','ewallet']).default('qris'),paymentChannel:z.string().regex(/^[A-Za-z0-9._-]{2,32}$/).default('QRIS')});
 type BundleEntry={instanceId?:string;printingId:string;sealedProductId?:string;parcel?:{weight:number;length:number;width:number;height:number};photoIds?:string[];notes?:string;quantity:number;condition?:string;unitAmount:number;listingId?:string;productType?:string;generalProduct?:{category:string;brand?:string;model?:string}};
 type AcceptedOffer={id:string;actorId:string;buyerId:string;initialActorId:string;listingOwnerId:string;listingType:string;sealedProductId:string|null;listingId:string;status:string;amount:number;items:string};
 
 export async function GET(){
-  const available=process.env.VIVREPLAY_MARKET_CHECKOUT_ENABLED==='true'&&process.env.VIVREPLAY_MARKET_SELLER_OPERATIONS_READY==='true'&&hasMarketIpaymuPaymentConfig()&&Boolean(process.env.BITESHIP_API_KEY?.trim());
+  const available=process.env.VIVREPLAY_MARKET_CHECKOUT_ENABLED==='true'&&process.env.VIVREPLAY_MARKET_SELLER_OPERATIONS_READY==='true'&&hasMarketXenithPaymentConfig()&&Boolean(process.env.BITESHIP_API_KEY?.trim());
   try{
     const profile=await user();
     const database=db();
@@ -44,16 +44,16 @@ export async function GET(){
         shippingVoucherPeriod='monthly';shippingVouchersRemaining=Math.max(0,MARKET_PRO_SHIPPING_VOUCHERS_PER_MONTH-(usage?.total??0));
       }
     }
-    let paymentChannels=[] as Awaited<ReturnType<typeof getIpaymuPaymentChannelChoices>>;
+    let paymentChannels=[] as Awaited<ReturnType<typeof getXenithPaymentChannelChoices>>;
     let paymentChannelStatus:'not_configured'|'provider_unavailable'|'settings_unavailable'|'no_active_channels'|'all_disabled'|'ready'='not_configured';
-    if(hasMarketIpaymuPaymentConfig()){
-      let reportedChannels:Awaited<ReturnType<typeof getIpaymuPaymentChannels>>=[];
-      try{reportedChannels=await getIpaymuPaymentChannels()}catch{paymentChannelStatus='provider_unavailable'}
-      if(reportedChannels.length){try{paymentChannels=await getIpaymuPaymentChannelChoices(database);paymentChannelStatus=paymentChannels.some(channel=>channel.available!==false)?'ready':'all_disabled'}catch{paymentChannelStatus='settings_unavailable'}}
+    if(hasMarketXenithPaymentConfig()){
+      let reportedChannels:Awaited<ReturnType<typeof getXenithPaymentChannels>>=[];
+      try{reportedChannels=await getXenithPaymentChannels()}catch{paymentChannelStatus='provider_unavailable'}
+      if(reportedChannels.length){try{paymentChannels=await getXenithPaymentChannelChoices(database);paymentChannelStatus=paymentChannels.some(channel=>channel.available!==false)?'ready':'all_disabled'}catch{paymentChannelStatus='settings_unavailable'}}
       else if(paymentChannelStatus!=='provider_unavailable')paymentChannelStatus='no_active_channels';
     }
     const serviceFeePercent=policies[profile.tier==='pro'?'pro':'free'].commissionPercent;
-    return Response.json({available,sandbox:getIpaymuMode()==='sandbox',paymentChannels,paymentChannelStatus,buyerTier:profile.tier==='pro'?'pro':'free',buyerFeePercent:serviceFeePercent,serviceFeePercent,buyerFeeMinimum:policies.buyerFeeMinimum,buyerFeeCap:MARKET_BUYER_FEE_CAP,sellerFeePercent:serviceFeePercent,sellerFeeMinimum:policies.sellerFeeMinimum,shippingVoucherMinSubtotal:policies.shippingVoucherMinSubtotal,shippingVouchersRemaining,shippingVoucherPeriod},{headers:{'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie'}});
+    return Response.json({available,sandbox:getXenithMode()==='sandbox',paymentChannels,paymentChannelStatus,buyerTier:profile.tier==='pro'?'pro':'free',buyerFeePercent:serviceFeePercent,serviceFeePercent,buyerFeeMinimum:policies.buyerFeeMinimum,buyerFeeCap:MARKET_BUYER_FEE_CAP,sellerFeePercent:serviceFeePercent,sellerFeeMinimum:policies.sellerFeeMinimum,shippingVoucherMinSubtotal:policies.shippingVoucherMinSubtotal,shippingVouchersRemaining,shippingVoucherPeriod},{headers:{'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie'}});
   }catch(error){return errorResponse(error)}
 }
 
@@ -66,11 +66,11 @@ export async function POST(request:Request){
     if(!account?.email)throw new HttpError(401,'Sign in with an email address to continue.');
     const input=schema.parse(await request.json());
     const isIntl=input.shippingMode==='INTERNATIONAL_FLAT';
-    if(!isIntl&&!hasMarketIpaymuPaymentConfig())throw new HttpError(503,'Payments are temporarily unavailable. Please try again later.');
+    if(!isIntl&&!hasMarketXenithPaymentConfig())throw new HttpError(503,'Payments are temporarily unavailable. Please try again later.');
     const paymentMethod=input.paymentMethod;
-    const paymentChannel=input.paymentChannel;
-    const availablePaymentChannels=isIntl?[]:await getEnabledIpaymuPaymentChannels(db(),{forceRefresh:true}).catch(()=>[]);
-    const selectedPaymentChannel=isIntl?null:availablePaymentChannels.find(channel=>channel.method===paymentMethod&&channel.channel===paymentChannel);
+    const paymentChannel=normalizeXenithChannel(paymentMethod,input.paymentChannel);
+    const availablePaymentChannels=isIntl?[]:await getEnabledXenithPaymentChannels(db(),{forceRefresh:true}).catch(()=>[]);
+    const selectedPaymentChannel=isIntl?null:availablePaymentChannels.find(channel=>channel.method===paymentMethod&&channel.channel.toLowerCase()===paymentChannel.toLowerCase());
     if(!isIntl&&!selectedPaymentChannel)throw new HttpError(409,'That payment option is temporarily unavailable. Choose another method.');
     const database=db();
     await ensureListingGlobalSchema(database);

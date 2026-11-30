@@ -52,9 +52,9 @@ export function PaymentMethodsManager(){
   };
 
   return <section className="admin-payment-methods">
-      <header className="admin-payment-methods-header"><div><h2>Available payment methods</h2><p>Only channels iPaymu reports as active and online are listed.</p><span className={`admin-payment-connection${providerAvailable?' is-connected':''}`}><i/>{providerAvailable?'Connected':'Unavailable'}</span></div><button type="button" className="admin-refresh" onClick={()=>void load()} disabled={loading}><Refresh size={15} className={loading?'spin':''}/>Refresh</button></header>
-      {!configured&&!loading?<p className="admin-payment-methods-message"><Warning size={17}/>iPaymu payment settings are not available, so its channels could not be loaded.</p>:null}
-      {configured&&!providerAvailable&&!loading?<p className="admin-payment-methods-message"><Warning size={17}/>iPaymu channels could not be loaded. Refresh to try again.</p>:null}
+      <header className="admin-payment-methods-header"><div><h2>Available payment methods</h2><p>Only channels Xenithpay reports as active and online are listed.</p><span className={`admin-payment-connection${providerAvailable?' is-connected':''}`}><i/>{providerAvailable?'Connected':'Unavailable'}</span></div><button type="button" className="admin-refresh" onClick={()=>void load()} disabled={loading}><Refresh size={15} className={loading?'spin':''}/>Refresh</button></header>
+      {!configured&&!loading?<p className="admin-payment-methods-message"><Warning size={17}/>Xenithpay payment settings are not available, so its channels could not be loaded.</p>:null}
+      {configured&&!providerAvailable&&!loading?<p className="admin-payment-methods-message"><Warning size={17}/>Xenithpay channels could not be loaded. Refresh to try again.</p>:null}
       {loading?<div className="admin-payment-methods-skeleton" aria-label="Loading payment methods"><i/><i/><i/></div>:groups.map(group=><section className="admin-payment-group" key={group.method}>
         <h3>{methodLabels[group.method]}</h3>
         <div>{group.channels.map(channel=>{const key=keyOf(channel);const active=!disabled.includes(key);return <div className="admin-payment-channel-row" key={key}>
