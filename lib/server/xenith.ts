@@ -183,10 +183,11 @@ async function xenithFetchRaw(
   };
 
   const proxyUrl = (process.env.XENITH_EGRESS_PROXY_URL ?? '').trim();
-  const proxySecret = (process.env.XENITH_EGRESS_PROXY_SECRET ?? '').trim();
+  const proxySecret = (process.env.XENITH_EGRESS_PROXY_SECRET ?? process.env.IPAYMU_EGRESS_PROXY_SECRET ?? '').trim();
   if (proxyUrl && proxySecret) {
-    const parsedTarget = new URL(targetUrl);
-    const nonce = crypto.randomUUID();
+    const nonceBytes = new Uint8Array(16);
+    crypto.getRandomValues(nonceBytes);
+    const nonce = [...nonceBytes].map((b) => b.toString(16).padStart(2, '0')).join('');
     const proxyTs = String(Math.floor(Date.now() / 1000));
     const bodyHash = await (async () => {
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(bodyText));
@@ -194,17 +195,22 @@ async function xenithFetchRaw(
     })();
     const proxySig = await hmacSha256Hex(
       proxySecret,
-      `${proxyTs}:${nonce}:${options.method}:${parsedTarget.pathname}:${bodyHash}`,
+      [options.method, pathWithQuery, mode, proxyTs, nonce, bodyHash].join('\n'),
     );
     return fetch(proxyUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Egress-Timestamp': proxyTs,
-        'X-Egress-Nonce': nonce,
-        'X-Egress-Signature': proxySig,
-        'X-Egress-Target': targetUrl,
-        ...headers,
+        'X-Vivreplay-Timestamp': proxyTs,
+        'X-Vivreplay-Nonce': nonce,
+        'X-Vivreplay-Signature': proxySig,
+        'X-Xenith-Method': options.method,
+        'X-Xenith-Path': pathWithQuery,
+        'X-Xenith-Mode': mode,
+        'Xenith-Api-Key': options.credentials.accessKey,
+        'Xenith-Request-Timestamp': timestamp,
+        'Xenith-Request-Signature': signature,
+        ...(options.extraHeaders ?? {}),
       },
       body: options.method === 'POST' ? bodyText : undefined,
       cache: 'no-store',

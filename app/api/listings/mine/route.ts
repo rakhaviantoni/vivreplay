@@ -1,9 +1,9 @@
 import {user,db,errorResponse} from '@/lib/server/store';
 import {marketCardThumbnails} from '@/lib/server/market-card-thumbnails';
-import {getActiveBoostMap,getRemainingProBoostCredits} from '@/lib/server/listing-boosts';
+import {getActiveBoostMap,getRemainingProBoostCredits,ensureBoostSchema} from '@/lib/server/listing-boosts';
 import {getCreditWallet} from '@/lib/server/credits';
 import {getListingPolicy} from '@/lib/market/policy';
-import {getAuctionSummaryMap} from '@/lib/server/auctions';
+import {getAuctionSummaryMap,ensureAuctionSchema} from '@/lib/server/auctions';
 
 type ListingRow={id:string;title:string;amount:number;currency:string;quantity:number;type:string;status:string;city:string;createdAt:string;expiresAt:string|null;printingId:string;items:string|null;negotiable:number;hasActiveBids?:number};
 function parseItems(raw:string|null){try{const parsed=raw?JSON.parse(raw) as unknown:[];if(!Array.isArray(parsed))return [];return parsed.flatMap(value=>{if(!value||typeof value!=='object')return [];const item=value as {printingId?:unknown;quantity?:unknown;unitAmount?:unknown};return typeof item.printingId==='string'&&Number.isInteger(item.quantity)&&Number(item.quantity)>0?[{printingId:item.printingId,quantity:Number(item.quantity),unitAmount:Number(item.unitAmount)||0}]:[]})}catch{return []}}
@@ -11,6 +11,7 @@ function parseItems(raw:string|null){try{const parsed=raw?JSON.parse(raw) as unk
 export async function GET(request:Request){
   try{
     const profile=await user();
+    await Promise.all([ensureAuctionSchema(db()),ensureBoostSchema(db())]);
     const requestedGame=new URL(request.url).searchParams.get('game');
     const game=requestedGame==='pokemon'?'pokemon':requestedGame==='one-piece'?'one-piece':undefined;
     const gameClause=game?` AND (? IN (SELECT sp.game_slug FROM tcg_sealed_products sp WHERE sp.id=l.sealed_product_id UNION SELECT filter_game.slug FROM card_printings filter_printing JOIN card_identities filter_identity ON filter_identity.id=filter_printing.identity_id JOIN games filter_game ON filter_game.id=filter_identity.game_id WHERE filter_printing.id=l.printing_id))`:'';

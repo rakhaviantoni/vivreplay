@@ -119,6 +119,67 @@ async def ipaymu_egress(request: Request):
     return Response(content=upstream.content, status_code=upstream.status_code, headers={"Content-Type": content_type, "Cache-Control": "no-store"})
 
 
+@app.post("/api/xenith-egress")
+async def xenith_egress(request: Request):
+    secret = (os.getenv("XENITH_PROXY_SECRET") or os.getenv("IPAYMU_PROXY_SECRET") or "").strip()
+    if len(secret) < 64:
+        raise HTTPException(status_code=503, detail="Payment relay is not configured")
+
+    method = request.headers.get("x-xenith-method", "").upper()
+    path = request.headers.get("x-xenith-path", "")
+    mode = request.headers.get("x-xenith-mode", "")
+    timestamp_header = request.headers.get("x-vivreplay-timestamp", "")
+    nonce = request.headers.get("x-vivreplay-nonce", "")
+    supplied_signature = request.headers.get("x-vivreplay-signature", "").lower()
+    if method not in {"GET", "POST"} or not path.startswith("/v1/") or mode not in {"production", "sandbox"}:
+        raise HTTPException(status_code=400, detail="Unsupported payment request")
+    if not re.fullmatch(r"\d{10}", timestamp_header) or not re.fullmatch(r"[a-f0-9]{32}", nonce) or not re.fullmatch(r"[a-f0-9]{64}", supplied_signature):
+        raise HTTPException(status_code=401, detail="Invalid request")
+    issued_at = int(timestamp_header)
+    if abs(int(time.time()) - issued_at) > 120:
+        raise HTTPException(status_code=401, detail="Expired request")
+
+    body = await request.body()
+    if len(body) > 65_536 or (method == "GET" and body):
+        raise HTTPException(status_code=413, detail="Request is too large")
+    body_hash = hashlib.sha256(body).hexdigest()
+    canonical = "\n".join((method, path, mode, timestamp_header, nonce, body_hash)).encode()
+    expected_signature = hmac.new(secret.encode(), canonical, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_signature, supplied_signature):
+        raise HTTPException(status_code=401, detail="Invalid request")
+    try:
+        if not consume_ipaymu_proxy_nonce(nonce, issued_at):
+            raise HTTPException(status_code=409, detail="Request already used")
+    except sqlite3.Error:
+        raise HTTPException(status_code=503, detail="Payment relay is temporarily unavailable")
+
+    api_key = request.headers.get("xenith-api-key", "")
+    req_ts = request.headers.get("xenith-request-timestamp", "")
+    req_sig = request.headers.get("xenith-request-signature", "")
+    if not api_key or not req_ts or not req_sig:
+        raise HTTPException(status_code=400, detail="Payment request is incomplete")
+
+    gateway_host = "openapi.xenithpay.com" if mode == "production" else "openapi.sandbox.xenithpay.com"
+    headers = {
+        "Content-Type": request.headers.get("content-type", "application/json"),
+        "Xenith-Api-Key": api_key,
+        "Xenith-Request-Timestamp": req_ts,
+        "Xenith-Request-Signature": req_sig,
+    }
+    idempotency_key = request.headers.get("x-idempotency-key", "")
+    if idempotency_key:
+        headers["X-Idempotency-Key"] = idempotency_key
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0), follow_redirects=False) as client:
+            upstream = await client.request(method, f"https://{gateway_host}{path}", headers=headers, content=body or None)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Payment provider could not be reached")
+
+    content_type = upstream.headers.get("content-type", "application/json")
+    return Response(content=upstream.content, status_code=upstream.status_code, headers={"Content-Type": content_type, "Cache-Control": "no-store"})
+
+
 @app.get("/health")
 def health():
     total_cards = len(matcher.catalog_metadata) if matcher.catalog_metadata else 0

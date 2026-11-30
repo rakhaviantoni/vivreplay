@@ -83,6 +83,7 @@ function stageConfig(base, existingSecrets) {
     BETTER_AUTH_URL: process.env.VIVREPLAY_STAGING_URL?.trim() || "https://staging.invalid",
     VIVREPLAY_DEPLOY_ENV: "staging",
     XENITH_MODE: "sandbox",
+    XENITH_EGRESS_PROXY_URL: "https://scan.vivreplay.com/api/xenith-egress",
     IPAYMU_MODE: "sandbox",
     VIVREPLAY_MARKET_CHECKOUT_ENABLED: String(hasSandboxCredentials && hasBiteshipKey),
     VIVREPLAY_MARKET_SELLER_OPERATIONS_READY: String(hasBiteshipKey),

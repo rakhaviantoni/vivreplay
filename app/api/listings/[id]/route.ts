@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {MARKET_MAX_COPIES_PER_CARD,MARKET_ABSOLUTE_MAX_LISTING_COPIES} from '@/lib/market/listing-limits';
 import {enforceMarketListingLimits} from '@/lib/server/market-listing-limits';
 import {computeInitialAuctionEndsAtMs,validateFixedAuctionEndsAt,validateScheduledStartAt} from '@/lib/market/auction';
-import {DEFAULT_AUCTION_ITEM_KEY,getAuctionRoomStub} from '@/lib/server/auctions';
+import {DEFAULT_AUCTION_ITEM_KEY,ensureAuctionSchema,getAuctionRoomStub} from '@/lib/server/auctions';
 
 const addItemsSchema=z.object({action:z.literal('add-items'),items:z.array(z.object({instanceId:z.string().uuid(),printingId:z.string().min(1),quantity:z.number().int().min(1).max(MARKET_MAX_COPIES_PER_CARD),unitAmount:z.number().int().min(1).max(100000000000)})).min(1).max(MARKET_ABSOLUTE_MAX_LISTING_COPIES)});
 const removeItemSchema=z.object({action:z.literal('remove-item'),itemIndex:z.number().int().min(0).max(MARKET_ABSOLUTE_MAX_LISTING_COPIES-1)});
@@ -25,6 +25,7 @@ export async function DELETE(req:Request,{params}:{params:Promise<{id:string}>})
     const {id}=await params;
 
     const d=db();
+    await ensureAuctionSchema(d);
     const activeBid=await d.prepare("SELECT 1 AS found FROM market_auctions WHERE listing_id=? AND status='ACTIVE' AND bid_count>0 LIMIT 1").bind(id).first<{found:number}>().catch(()=>null);
     if(activeBid){
       throw new HttpError(409,'An active auction with bids cannot be closed until it finishes.');

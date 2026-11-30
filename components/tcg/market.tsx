@@ -1124,6 +1124,20 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
   },[ownedCopiesForConfig,itemInstance]);
   const printingLanguages=useMemo(()=>[...new Set(cardPrintings.map(item=>item.language))],[cardPrintings]);
   const printingLang=cardPrintings.find(item=>item.id===selectedPrintingId)?.language??configuringCard?.language??'EN';
+  const printingStripRef=useRef<HTMLDivElement|null>(null);
+  const [printingStripScroll,setPrintingStripScroll]=useState({left:false,right:false});
+  const updatePrintingStripScroll=useCallback(()=>{
+    const el=printingStripRef.current;
+    if(!el){setPrintingStripScroll({left:false,right:false});return;}
+    const left=el.scrollLeft>4;
+    const right=el.scrollLeft+el.clientWidth<el.scrollWidth-4;
+    setPrintingStripScroll(prev=>(prev.left===left&&prev.right===right?prev:{left,right}));
+  },[]);
+  useEffect(()=>{
+    const raf=window.requestAnimationFrame(updatePrintingStripScroll);
+    window.addEventListener('resize',updatePrintingStripScroll);
+    return()=>{window.cancelAnimationFrame(raf);window.removeEventListener('resize',updatePrintingStripScroll);};
+  },[printingLang,cardPrintings,updatePrintingStripScroll]);
   const handleSelectPrinting=(printingId:string)=>{
     const chosen=cardPrintings.find(p=>p.id===printingId);
     if(!chosen||!configuringCard)return;
@@ -2125,7 +2139,8 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
                           </div>
                         )}
                       </div>
-                      <div key={printingLang} className="listing-printings-strip" role="radiogroup" aria-label={locale==='ID'?'Versi cetak kartu':'Card printings'}>
+                      <div className={`listing-printings-strip-wrap${printingStripScroll.left?' can-scroll-left':''}${printingStripScroll.right?' can-scroll-right':''}`}>
+                      <div key={printingLang} ref={printingStripRef} onScroll={updatePrintingStripScroll} className="listing-printings-strip" role="radiogroup" aria-label={locale==='ID'?'Versi cetak kartu':'Card printings'}>
                         {cardPrintings.filter(p=>p.language===printingLang).map(p=>{
                           const isSelected=p.id===selectedPrintingId;
                           const label=printingLabel(p.variant,p.set_code,p.printing_code);
@@ -2150,6 +2165,7 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
                             </button>
                           );
                         })}
+                      </div>
                       </div>
                     </div>
                   )}

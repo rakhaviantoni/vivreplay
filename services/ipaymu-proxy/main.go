@@ -305,11 +305,139 @@ func (s *proxyServer) handleEgress(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(respBody)
 }
 
+func (s *proxyServer) handleXenithEgress(w http.ResponseWriter, r *http.Request) {
+	s.metrics.requestsTotal.Add(1)
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		return
+	}
+	secret := strings.TrimSpace(os.Getenv("XENITH_PROXY_SECRET"))
+	if secret == "" {
+		secret = s.secretProvider()
+	}
+	if len(secret) < 64 {
+		writeJSONError(w, http.StatusServiceUnavailable, "Payment relay is not configured")
+		return
+	}
+
+	method := strings.ToUpper(strings.TrimSpace(r.Header.Get("x-xenith-method")))
+	path := r.Header.Get("x-xenith-path")
+	mode := r.Header.Get("x-xenith-mode")
+	timestampHeader := r.Header.Get("x-vivreplay-timestamp")
+	nonce := r.Header.Get("x-vivreplay-nonce")
+	suppliedSignature := strings.ToLower(r.Header.Get("x-vivreplay-signature"))
+
+	if (method != http.MethodGet && method != http.MethodPost) || !strings.HasPrefix(path, "/v1/") || (mode != "production" && mode != "sandbox") {
+		writeJSONError(w, http.StatusBadRequest, "Unsupported payment request")
+		return
+	}
+	if !reTimestamp10.MatchString(timestampHeader) || !reHex32.MatchString(nonce) || !reHex64Lower.MatchString(suppliedSignature) {
+		s.metrics.authFailures.Add(1)
+		writeJSONError(w, http.StatusUnauthorized, "Invalid request")
+		return
+	}
+	issuedAt, err := strconv.ParseInt(timestampHeader, 10, 64)
+	nowUnix := s.now().Unix()
+	if err != nil || absInt64(nowUnix-issuedAt) > maxClockSkewSec {
+		s.metrics.authFailures.Add(1)
+		writeJSONError(w, http.StatusUnauthorized, "Expired request")
+		return
+	}
+
+	limited := http.MaxBytesReader(w, r.Body, maxBodyBytes+1)
+	body, err := io.ReadAll(limited)
+	if err != nil || len(body) > maxBodyBytes || (method == http.MethodGet && len(body) > 0) {
+		writeJSONError(w, http.StatusRequestEntityTooLarge, "Request is too large")
+		return
+	}
+	bodySum := sha256.Sum256(body)
+	bodyHash := hex.EncodeToString(bodySum[:])
+	canonical := strings.Join([]string{method, path, mode, timestampHeader, nonce, bodyHash}, "\n")
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write([]byte(canonical))
+	expectedSig := hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(expectedSig), []byte(suppliedSignature)) {
+		s.metrics.authFailures.Add(1)
+		writeJSONError(w, http.StatusUnauthorized, "Invalid request")
+		return
+	}
+	if !s.nonces.consume(nonce, issuedAt, nowUnix) {
+		s.metrics.replayBlocks.Add(1)
+		writeJSONError(w, http.StatusConflict, "Request already used")
+		return
+	}
+
+	apiKey := r.Header.Get("xenith-api-key")
+	reqTs := r.Header.Get("xenith-request-timestamp")
+	reqSig := r.Header.Get("xenith-request-signature")
+	if apiKey == "" || reqTs == "" || reqSig == "" {
+		writeJSONError(w, http.StatusBadRequest, "Payment request is incomplete")
+		return
+	}
+
+	var reqBody io.Reader
+	if len(body) > 0 {
+		reqBody = bytes.NewReader(body)
+	}
+	upstreamHost := "https://openapi.sandbox.xenithpay.com"
+	if mode == "production" {
+		upstreamHost = "https://openapi.xenithpay.com"
+	}
+	upReq, err := http.NewRequestWithContext(r.Context(), method, upstreamHost+path, reqBody)
+	if err != nil {
+		writeJSONError(w, http.StatusBadGateway, "Payment provider could not be reached")
+		return
+	}
+	contentType := r.Header.Get("Content-Type")
+	if contentType == "" {
+		contentType = "application/json"
+	}
+	upReq.Header.Set("Content-Type", contentType)
+	upReq.Header.Set("Xenith-Api-Key", apiKey)
+	upReq.Header.Set("Xenith-Request-Timestamp", reqTs)
+	upReq.Header.Set("Xenith-Request-Signature", reqSig)
+	if idemKey := r.Header.Get("x-idempotency-key"); idemKey != "" {
+		upReq.Header.Set("X-Idempotency-Key", idemKey)
+	}
+
+	upStart := time.Now()
+	resp, err := s.client.Do(upReq)
+	s.metrics.lastLatencyMs.Store(time.Since(upStart).Milliseconds())
+	if err != nil {
+		s.metrics.upstreamErrors.Add(1)
+		writeJSONError(w, http.StatusBadGateway, "Payment provider could not be reached")
+		return
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
+	if err != nil {
+		s.metrics.upstreamErrors.Add(1)
+		writeJSONError(w, http.StatusBadGateway, "Payment provider could not be reached")
+		return
+	}
+	if resp.StatusCode >= 500 {
+		s.metrics.upstreamErrors.Add(1)
+	} else {
+		s.metrics.upstreamOK.Add(1)
+	}
+
+	respType := resp.Header.Get("Content-Type")
+	if respType == "" {
+		respType = "application/json"
+	}
+	w.Header().Set("Content-Type", respType)
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(resp.StatusCode)
+	_, _ = w.Write(respBody)
+}
+
 func (s *proxyServer) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", s.handleHealth)
 	mux.HandleFunc("/metrics", s.handleMetrics)
 	mux.HandleFunc("/api/ipaymu-egress", s.handleEgress)
+	mux.HandleFunc("/api/xenith-egress", s.handleXenithEgress)
 	return mux
 }
 

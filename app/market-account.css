@@ -643,13 +643,16 @@ html[data-theme='dark'] .market-profile-quick-tabs button.is-active{background:#
 .market-quick-courier-options>div{grid-template-columns:minmax(0,1fr);gap:8px}
 .market-quick-courier-option{width:100%;text-align:left;font:inherit;color:var(--ink)}
 .market-quick-courier-option .shipping-method-title-row{margin-bottom:3px}
-.market-membership-quick-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.market-membership-quick-actions>.market-pro-billing-toggle{grid-column:1/-1}
+.market-membership-quick-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 14px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.market-membership-quick-actions>.market-pro-controls-row{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.market-membership-quick-actions>.market-pro-controls-row>.market-pro-billing-toggle{flex:1 1 180px}
 .market-membership-quick-price{grid-column:1;justify-self:start;font-size:20px;line-height:1.15;color:var(--ink)}
 .market-membership-quick-price small{font-size:12px;font-weight:600;color:var(--muted)}
 .market-membership-quick-actions>.market-membership-intro-note{grid-column:1/-1;margin:0;line-height:1.45}
-.market-membership-quick-actions>.button{grid-column:2;grid-row:2;min-height:42px;padding-inline:16px}
-.market-membership-quick-actions:not(:has(>.market-pro-billing-toggle))>.button{grid-row:1}
+.market-membership-quick-actions>.button,.market-membership-quick-actions>.market-pro-usd-actions{grid-column:2;grid-row:2;justify-self:end}
+.market-membership-quick-actions>.button{min-height:42px;padding-inline:16px}
+.market-membership-quick-actions>.market-pro-usd-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.market-membership-quick-actions:not(:has(>.market-pro-controls-row))>.button,.market-membership-quick-actions:not(:has(>.market-pro-controls-row))>.market-pro-usd-actions{grid-row:1}
 .market-membership-quick-actions>.market-pro-purchase-confirm{grid-column:1/-1;grid-row:auto;display:grid;gap:10px}
 @media(max-width:620px){
   .market-activity-row{gap:8px;padding:10px}
@@ -663,8 +666,9 @@ html[data-theme='dark'] .market-profile-quick-tabs button.is-active{background:#
   .market-listing-row>.market-listing-price-cell:has(.market-listing-inline-prices){grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:minmax(0,1fr) auto}
 }
 @media(max-width:520px){
-  .market-membership-quick-actions{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
-  .market-membership-quick-actions>.button{grid-column:2;grid-row:1;justify-content:center;padding-inline:11px;font-size:11px}
+  .market-membership-quick-actions{grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+  .market-membership-quick-actions>.button,.market-membership-quick-actions>.market-pro-usd-actions{grid-column:2;grid-row:2;justify-content:center;padding-inline:11px;font-size:11px}
+  .market-membership-quick-actions:not(:has(>.market-pro-controls-row))>.button,.market-membership-quick-actions:not(:has(>.market-pro-controls-row))>.market-pro-usd-actions{grid-row:1}
   .market-membership-quick-price{text-align:left;font-size:15px}
   .market-membership-quick-actions>.market-membership-intro-note{grid-column:1/-1}
   .market-pro-purchase-confirm>div{flex-wrap:wrap}

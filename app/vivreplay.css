@@ -954,7 +954,13 @@ html[data-theme='dark']{--surface-raised:#10212a;--surface-muted:#0b1820;--surfa
 .listing-printings-langs{display:flex;gap:4px}
 .listing-printings-langs button{height:22px;padding:0 8px;border:1px solid var(--line);border-radius:5px;background:transparent;color:var(--muted);font-size:10px;font-weight:750;cursor:pointer;transition:all .15s ease}
 .listing-printings-langs button.active{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
-.listing-printings-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 4px;-webkit-overflow-scrolling:touch}
+.listing-printings-strip-wrap{position:relative}
+.listing-printings-strip-wrap::before,.listing-printings-strip-wrap::after{content:"";position:absolute;top:0;bottom:0;width:32px;pointer-events:none;z-index:2;opacity:0;transition:opacity .18s ease}
+.listing-printings-strip-wrap::before{left:0;background:linear-gradient(90deg,var(--surface-raised) 10%,transparent)}
+.listing-printings-strip-wrap::after{right:0;background:linear-gradient(270deg,var(--surface-raised) 10%,transparent)}
+.listing-printings-strip-wrap.can-scroll-left::before{opacity:1}
+.listing-printings-strip-wrap.can-scroll-right::after{opacity:1}
+.listing-printings-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 1px 4px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
 .listing-printing-pill{display:flex;align-items:center;gap:8px;padding:5px 9px 5px 6px;border:1.5px solid var(--line);border-radius:8px;background:var(--surface-muted);color:var(--ink);cursor:pointer;flex:none;transition:border-color .15s ease,background-color .15s ease,transform .15s ease;text-align:left}
 .listing-printing-pill:hover{border-color:var(--accent);transform:translateY(-1px)}
 .listing-printing-pill.is-selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface-raised));box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 25%,transparent)}
@@ -3072,7 +3078,7 @@ html[data-theme='dark'] .set-library-meta a{color:#f0c264}
 .market-condition-option.selected{box-shadow:inset 0 0 0 1px var(--accent)}
 .market-condition-option.selected b{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--surface-raised));color:var(--accent)}
 .market-condition-option:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 68%,transparent);outline-offset:2px}
-.market-sell-dialog .listing-form .form-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:end}
+.market-sell-dialog .listing-form .form-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
 .market-sell-dialog .listing-form .form-row>label{display:grid;gap:6px;min-width:0;font-size:12px;font-weight:700;color:var(--muted)}
 .market-sell-dialog .market-sell-stepper-wrap .market-sell-bundle-stepper{display:inline-flex;align-items:center;justify-content:space-between;width:100%;height:42px;padding:0 4px;border:1px solid var(--line);border-radius:10px;background:var(--surface-raised)}
 .market-sell-dialog .market-sell-stepper-wrap .market-sell-bundle-stepper button{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:0;border-radius:7px;background:var(--surface-muted);color:var(--ink);cursor:pointer;transition:background-color .15s ease}
@@ -4887,9 +4893,9 @@ html[data-theme='dark'] .market-listing-type-badge.is-auction{color:#e87a4d}
 .market-credits-dual-balance{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .market-credits-dual-balance>span{grid-column:1/-1}
 .market-credits-topup-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px}
-.market-pro-currency-switch{display:inline-flex;gap:4px;padding:3px;border-radius:10px;background:var(--surface-raised);border:1px solid var(--line);margin-bottom:8px}
-.market-pro-currency-switch button{border:0;background:transparent;color:var(--muted);padding:5px 10px;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer}
-.market-pro-currency-switch button.is-active{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.market-pro-currency-switch{display:inline-flex;align-items:center;gap:3px;padding:3px;border-radius:10px;background:var(--surface-muted,var(--surface-raised));border:1px solid var(--line);flex-shrink:0}
+.market-pro-currency-switch button{border:0;background:transparent;color:var(--muted);padding:6px 12px;border-radius:7px;font-size:12px;font-weight:750;cursor:pointer;transition:background-color .15s ease,color .15s ease,box-shadow .15s ease}
+.market-pro-currency-switch button.is-active{background:var(--surface-raised,var(--surface));color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .market-pro-usd-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 @media(max-width:600px){
   .market-global-scope-row,.market-credits-dual-balance{grid-template-columns:1fr}

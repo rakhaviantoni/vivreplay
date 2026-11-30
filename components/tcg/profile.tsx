@@ -6,6 +6,7 @@ import {enabledShippingCouriers} from '@/lib/shipping/couriers';
 import {useEffect, useMemo, useRef, useState} from 'react';
 import Link from '@/components/ui/localized-link';
 import {PhoneInput} from '@/components/tcg/phone-input';
+import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {useSearchParams} from 'next/navigation';
 import {useLocalizedRouter as useRouter} from '@/lib/use-localized-router';
 import {
@@ -1191,73 +1192,76 @@ function ProfileForm({
             <div className="shipping-cascading-grid">
               <label>
                 {t('Province','Provinsi')}
-                <select
-                  value={shippingProvince}
-                  onChange={e => handleProvinceChange(e.target.value)}
-                >
-                  <option value="">{t('-- Select Province --','-- Pilih Provinsi --')}</option>
-                  {provinces.map(p => (
-                    <option key={p.id} value={p.name}>{p.name}</option>
-                  ))}
-                  {shippingProvince && !provinces.some(p=>normalizeRegionName(p.name)===normalizeRegionName(shippingProvince)) && <option value={shippingProvince}>{shippingProvince}</option>}
-                </select>
+                <Select value={shippingProvince || undefined} onValueChange={handleProvinceChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t('-- Select Province --','-- Pilih Provinsi --')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {provinces.map(p => (
+                      <SelectItem key={p.id} value={p.name}>{p.name}</SelectItem>
+                    ))}
+                    {shippingProvince && !provinces.some(p=>normalizeRegionName(p.name)===normalizeRegionName(shippingProvince)) && <SelectItem value={shippingProvince}>{shippingProvince}</SelectItem>}
+                  </SelectContent>
+                </Select>
                 {regionsError && <button type="button" className="shipping-region-retry" onClick={()=>void loadProvinces()}>{t('Could not load provinces. Retry','Provinsi tidak dapat dimuat. Coba lagi')}</button>}
                 {!regionsError && regionsLoading && <small className="shipping-region-note">{t('Loading provinces…','Memuat provinsi…')}</small>}
               </label>
 
               <label>
                 {t('City / Regency','Kota / Kabupaten')}
-                <select
-                  value={shippingCity}
-                  onChange={e => handleCityChange(e.target.value)}
-                  required
-                >
-                  <option value="">{t('-- Select City / Regency --','-- Pilih Kota / Kabupaten --')}</option>
-                  {cities.map(c => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
-                  ))}
-                  {shippingCity && !cities.some(c => c.name === shippingCity) && (
-                    <option value={shippingCity}>{shippingCity}</option>
-                  )}
-                </select>
+                <Select value={shippingCity || undefined} onValueChange={handleCityChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t('-- Select City / Regency --','-- Pilih Kota / Kabupaten --')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {cities.map(c => (
+                      <SelectItem key={c.id} value={c.name}>{c.name}</SelectItem>
+                    ))}
+                    {shippingCity && !cities.some(c => c.name === shippingCity) && (
+                      <SelectItem value={shippingCity}>{shippingCity}</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
                 {citiesLoading&&<small className="shipping-region-note">{t('Loading cities…','Memuat kota…')}</small>}
                 {citiesError&&<small className="shipping-region-note">{t('Could not load cities. Try the area search above.','Kota gagal dimuat. Coba pencarian wilayah di atas.')}</small>}
               </label>
 
               <label>
                 {t('District (Kecamatan)','Kecamatan')}
-                <select
-                  value={shippingDistrict}
-                  onChange={e => handleDistrictChange(e.target.value)}
-                  disabled={!shippingCity}
-                >
-                  <option value="">{t('-- Select District --','-- Pilih Kecamatan --')}</option>
-                  {districts.map(d => (
-                    <option key={d.id} value={d.name}>{d.name}</option>
-                  ))}
-                {shippingDistrict && !districts.some(d => d.name === shippingDistrict) && (
-                  <option value={shippingDistrict}>{shippingDistrict}</option>
-                )}
-                </select>
+                <Select value={shippingDistrict || '__none__'} onValueChange={val => handleDistrictChange(val === '__none__' ? '' : val)} disabled={!shippingCity}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t('-- Select District --','-- Pilih Kecamatan --')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">{t('-- Select District --','-- Pilih Kecamatan --')}</SelectItem>
+                    {districts.map(d => (
+                      <SelectItem key={d.id} value={d.name}>{d.name}</SelectItem>
+                    ))}
+                    {shippingDistrict && !districts.some(d => d.name === shippingDistrict) && (
+                      <SelectItem value={shippingDistrict}>{shippingDistrict}</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
                 {districtsLoading&&<small className="shipping-region-note">{t('Loading districts…','Memuat kecamatan…')}</small>}
                 {districtsError&&<small className="shipping-region-note">{t('Could not load districts. Try the area search above.','Kecamatan gagal dimuat. Coba pencarian wilayah di atas.')}</small>}
               </label>
 
               <label>
                 {t('Sub-district (Kelurahan / Desa)','Kelurahan / Desa')}
-                <select
-                  value={shippingSubdistrict}
-                  onChange={e => handleSubdistrictChange(e.target.value)}
-                  disabled={!shippingDistrict}
-                >
-                  <option value="">{t('-- Select Kelurahan --','-- Pilih Kelurahan --')}</option>
-                  {subdistricts.map(s => (
-                    <option key={s.id} value={s.name}>{s.name}{s.postalCode?` (${s.postalCode})`:''}</option>
-                  ))}
-                {shippingSubdistrict && !subdistricts.some(s => s.name === shippingSubdistrict) && (
-                  <option value={shippingSubdistrict}>{shippingSubdistrict}</option>
-                )}
-                </select>
+                <Select value={shippingSubdistrict || '__none__'} onValueChange={val => handleSubdistrictChange(val === '__none__' ? '' : val)} disabled={!shippingDistrict}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t('-- Select Kelurahan --','-- Pilih Kelurahan --')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">{t('-- Select Kelurahan --','-- Pilih Kelurahan --')}</SelectItem>
+                    {subdistricts.map(s => (
+                      <SelectItem key={s.id} value={s.name}>{s.name}{s.postalCode?` (${s.postalCode})`:''}</SelectItem>
+                    ))}
+                    {shippingSubdistrict && !subdistricts.some(s => s.name === shippingSubdistrict) && (
+                      <SelectItem value={shippingSubdistrict}>{shippingSubdistrict}</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
                 {subdistrictsLoading&&<small className="shipping-region-note">{t('Loading sub-districts…','Memuat kelurahan/desa…')}</small>}
                 {subdistrictsError&&<small className="shipping-region-note">{t('Could not load sub-districts. Try the area search above.','Kelurahan/desa gagal dimuat. Coba pencarian wilayah di atas.')}</small>}
               </label>
