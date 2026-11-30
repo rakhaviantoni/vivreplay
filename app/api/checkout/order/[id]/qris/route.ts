@@ -1,5 +1,7 @@
+import {renderSVG} from 'uqr';
 import {db,errorResponse,user,HttpError} from '@/lib/server/store';
-import {ipaymuExpiryTimestamp,ipaymuQrImageUrl} from '@/lib/server/ipaymu';
+import {ipaymuQrImageUrl} from '@/lib/server/ipaymu';
+import {xenithExpiryTimestamp} from '@/lib/server/xenith';
 
 export async function GET(request:Request,{params}:{params:Promise<{id:string}>}){
   try{
@@ -10,9 +12,17 @@ export async function GET(request:Request,{params}:{params:Promise<{id:string}>}
     if(order.status!=='PENDING_PAYMENT')throw new HttpError(404,'This payment code is no longer active.');
     let details:Record<string,unknown>={};
     try{const parsed=JSON.parse(order.details) as unknown;if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))details=parsed as Record<string,unknown>}catch{}
+    const qrString=typeof details.ipaymuPaymentQrString==='string'?details.ipaymuPaymentQrString.trim():'';
     const source=details.ipaymuPaymentQrImage;
-    const paymentExpiry=details.ipaymuPaymentMethod==='qris'?ipaymuExpiryTimestamp(details.ipaymuPaymentExpiresAt,details.ipaymuPaymentCreatedAt,order.updatedAt):null;
-    if(details.ipaymuPaymentMethod!=='qris'||typeof source!=='string'||paymentExpiry===null||paymentExpiry<=Date.now())throw new HttpError(404,'This payment code has expired.');
+    const paymentExpiry=details.ipaymuPaymentMethod==='qris'?xenithExpiryTimestamp(details.ipaymuPaymentExpiresAt,details.ipaymuPaymentCreatedAt,order.updatedAt):null;
+    if(details.ipaymuPaymentMethod!=='qris'||(!qrString&&typeof source!=='string')||paymentExpiry===null||paymentExpiry<=Date.now())throw new HttpError(404,'This payment code has expired.');
+    const download=new URL(request.url).searchParams.get('download')==='1';
+    if(qrString){
+      const svg=renderSVG(qrString,{border:2}).replace('<svg ','<svg width="512" height="512" ');
+      const headers=new Headers({'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'});
+      if(download)headers.set('Content-Disposition','attachment; filename="VivrePlay-QRIS.svg"');
+      return new Response(svg,{status:200,headers});
+    }
     const target=ipaymuQrImageUrl(source,details.ipaymuMode);
     if(!target)throw new HttpError(502,'Could not load the payment code. Please try again.');
     const refreshBucket=String(Math.floor(Date.now()/(5*60*1000)));

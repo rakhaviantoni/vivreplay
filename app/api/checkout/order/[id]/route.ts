@@ -178,7 +178,8 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
     const paymentExpired=Boolean(order.paymentId&&details.ipaymuPaymentMethod)&&(order.status!=='PENDING_PAYMENT'||paymentExpiry===null||paymentExpiry<=Date.now());
     const paymentTotal=xenithPayableTotal(order.amount,details.ipaymuPaymentMethod,details.ipaymuPaymentFee,details.ipaymuPaymentTotal);
     const paymentMode=details.ipaymuMode??getXenithMode();
-    const paymentQrImage=null;
+    const hasQrCode=(typeof details.ipaymuPaymentQrString==='string'&&details.ipaymuPaymentQrString.trim().length>0)||(typeof details.ipaymuPaymentQrImage==='string'&&details.ipaymuPaymentQrImage.trim().length>0);
+    const paymentQrImage=viewerRole==='buyer'&&!paymentExpired&&details.ipaymuPaymentMethod==='qris'&&hasQrCode?`/api/checkout/order/${encodeURIComponent(order.id)}/qris`:null;
     const recoveryCheck=order.status==='PENDING_PAYMENT'&&!order.paymentId&&typeof details.ipaymuPaymentStartAttemptAt==='string'&&!details.ipaymuPaymentRecoveryCheckedAt;
     const paymentCreating=order.status==='PENDING_PAYMENT'&&Boolean(order.paymentId?.startsWith('CREATING:')||recoveryCheck);
     const hasActivePayment=order.status==='PENDING_PAYMENT'&&Boolean(order.paymentId&&!paymentCreating);
