@@ -391,7 +391,7 @@ export async function getXenithPaymentChannels(options?: { forceRefresh?: boolea
     paymentChannelName?: string;
     status?: string;
   };
-  const res = await xenithRequest<{ data?: ChannelItem[] }>('/v1/payins/channels', {
+  const res = await xenithRequest<{ data?: ChannelItem[] }>('/v1/payins/channels?currency=IDR', {
     method: 'GET',
     kind: 'read',
     timeoutMs: 12_000,
