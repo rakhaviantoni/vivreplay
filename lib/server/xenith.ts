@@ -59,7 +59,8 @@ const MAX_TIMED_OUT_ATTEMPT_WAIT_MS = 24 * 60 * 60 * 1000;
 let paymentChannelsCache: { mode: XenithMode; expiresAt: number; options: XenithPaymentOption[] } | null = null;
 
 function envVar(name: string): string | undefined {
-  const cfEnv = (globalThis as Record<string, unknown>).__vivreplayCfEnv as Record<string, unknown> | undefined;
+  const getter = (globalThis as Record<string, unknown>).__vivreplayGetCfEnv as (() => Record<string, unknown>) | undefined;
+  const cfEnv = typeof getter === 'function' ? getter() : undefined;
   const cfVal = cfEnv?.[name];
   if (typeof cfVal === 'string') return cfVal;
   return process.env[name];
