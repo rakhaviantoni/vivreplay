@@ -2117,6 +2117,8 @@ html[data-theme='dark'] .checkout-qris-preparing-card small{
 }
 
 .checkout-qris-code{
+  display:grid;
+  justify-items:center;
   width:min(100%,324px)!important;
   padding:0!important;
   border:0!important;
@@ -2128,8 +2130,8 @@ html[data-theme='dark'] .checkout-qris-preparing-card small{
   padding:12px;
   border-radius:24px;
   border:0;
-  background:linear-gradient(180deg,#bb3d2f 0%,#df7a28 55%,#e5a334 100%);
-  box-shadow:0 12px 30px rgba(187,61,47,.22), 0 4px 14px rgba(23,25,30,.12);
+  background:linear-gradient(160deg,#08111d 0%,#13263c 55%,#d8a63b 100%);
+  box-shadow:0 12px 30px rgba(8,17,29,.26), 0 4px 14px rgba(216,166,59,.18);
 }
 .checkout-qris-card{
   display:grid;
@@ -2165,7 +2167,7 @@ html[data-theme='dark'] .checkout-qris-preparing-card small{
   font-size:22px;
   font-weight:800;
   line-height:1.15;
-  color:#bb3d2f;
+  color:#0e1b2a;
   margin:2px 0 0;
   letter-spacing:-.01em;
 }
@@ -2223,19 +2225,19 @@ html[data-theme='dark'] .checkout-qris-preparing-card small{
   padding:7px 12px;
   width:100%;
   border-radius:10px;
-  background:#fff9f0;
-  border:1px solid #eed8b3;
+  background:#fbf6ea;
+  border:1px solid #e6cf99;
 }
 .checkout-qris-amount span{
   font-size:10.5px;
   font-weight:600;
-  color:#716550;
+  color:#6e5c33;
 }
 .checkout-qris-amount strong{
   font-size:17px;
   font-weight:850;
   font-variant-numeric:tabular-nums;
-  color:#bb3d2f;
+  color:#0e1b2a;
 }
 .checkout-qris-actions{
   display:grid;
@@ -2251,18 +2253,18 @@ html[data-theme='dark'] .checkout-qris-preparing-card small{
   justify-content:center;
   gap:8px;
   border-radius:8px!important;
-  background:#bb3d2f!important;
-  border:1px solid #a33225!important;
+  background:#0e1b2a!important;
+  border:1px solid #223854!important;
   color:#ffffff!important;
   font-size:13.5px!important;
   font-weight:750!important;
   text-decoration:none!important;
   cursor:pointer;
-  box-shadow:0 2px 6px rgba(187,61,47,.25);
+  box-shadow:0 2px 6px rgba(8,17,29,.22);
   transition:background-color .15s ease,transform .12s ease;
 }
 .checkout-qris-download-btn:hover:not(:disabled){
-  background:#a83427!important;
+  background:#162940!important;
   transform:translateY(-1px);
 }
 .checkout-qris-download-btn:disabled{
@@ -2286,6 +2288,7 @@ html[data-theme='dark'] .checkout-qris-preparing-card small{
 .checkout-qris-code.is-compact{
   width:min(100%,278px)!important;
   margin:8px auto 4px!important;
+  gap:12px!important;
 }
 .checkout-qris-code.is-compact .checkout-qris-frame{
   padding:10px;

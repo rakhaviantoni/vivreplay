@@ -17,52 +17,50 @@ function QrisLogo({height=22}:{height?:number}){
   );
 }
 
-function ShopeePayIcon({size=32}:{size?:number}){
+function ShopeePayIcon({height=24}:{height?:number}){
+  const width=Math.round(height*2.45);
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-label="ShopeePay">
-      <rect width="32" height="32" rx="7" fill="#ee4d2d"/>
-      {/* Shopping bag handle */}
-      <path d="M12 11c0-2.2 1.8-4 4-4s4 1.8 4 4" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" fill="none"/>
-      {/* S letter mark */}
-      <path d="M19.5 14.5c-.5-.8-1.5-1.2-2.7-1.2-1.8 0-3 1-3 2.3 0 1.5 1.4 2 2.7 2.4 1.4.4 2.5.9 2.5 2.1 0 1.4-1.3 2.4-3.1 2.4-1.8 0-2.8-.7-3.4-1.6" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <svg width={width} height={height} viewBox="0 0 88 36" fill="none" aria-label="ShopeePay">
+      <rect width="88" height="36" rx="8" fill="#ee4d2d"/>
+      <path d="M16 12.5c0-2 1.6-3.5 3.5-3.5s3.5 1.5 3.5 3.5" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round"/>
+      <rect x="12.5" y="12.5" width="14" height="14" rx="2.8" fill="#ffffff"/>
+      <path d="M21.8 17c-.4-.6-1.2-.9-2.2-.9-1.4 0-2.3.7-2.3 1.7 0 1.1 1.1 1.5 2.2 1.8 1.1.3 2 .7 2 1.6 0 1-1 1.8-2.4 1.8-1.4 0-2.2-.5-2.7-1.2" stroke="#ee4d2d" strokeWidth="1.9" strokeLinecap="round"/>
+      <text x="31" y="22.5" fill="#ffffff" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="10.5" fontWeight="800" letterSpacing="-0.2">ShopeePay</text>
     </svg>
   );
 }
 
-function DanaIcon({size=32}:{size?:number}){
+function DanaIcon({height=24}:{height?:number}){
+  const width=Math.round(height*2.05);
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-label="DANA">
-      <circle cx="16" cy="16" r="16" fill="#118eea"/>
-      {/* Wallet body */}
-      <rect x="7" y="11" width="18" height="12" rx="3" stroke="#ffffff" strokeWidth="2" fill="none"/>
-      {/* Wallet flap card */}
-      <path d="M10 11V9.5C10 8.7 10.7 8 11.5 8h9c.8 0 1.5.7 1.5 1.5V11" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" fill="none"/>
-      {/* Wallet clasp */}
-      <circle cx="21" cy="17" r="1.5" fill="#ffffff"/>
+    <svg width={width} height={height} viewBox="0 0 74 36" fill="none" aria-label="DANA">
+      <rect width="74" height="36" rx="8" fill="#118eea"/>
+      <path d="M12 13.5c3.5-2 7-2 10.5 0s7 2 10.5 0v9c-3.5 2-7 2-10.5 0s-7-2-10.5 0v-9z" fill="#ffffff" opacity="0.22"/>
+      <circle cx="17" cy="18" r="6" fill="#ffffff"/>
+      <path d="M14.2 17.5c1.8-1 3.8-1 5.6 0v2.6c-1.8 1-3.8 1-5.6 0v-2.6z" fill="#118eea"/>
+      <text x="27" y="22.5" fill="#ffffff" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="12.5" fontWeight="900" letterSpacing="0.4">DANA</text>
     </svg>
   );
 }
 
-function OvoIcon({size=32}:{size?:number}){
+function OvoIcon({height=24}:{height?:number}){
+  const width=Math.round(height*1.75);
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-label="OVO">
-      <circle cx="16" cy="16" r="16" fill="#4c2a86"/>
-      {/* Outer white ring */}
-      <circle cx="16" cy="16" r="8.5" stroke="#ffffff" strokeWidth="2.8" fill="none"/>
-      {/* Inner white core ring */}
-      <circle cx="16" cy="16" r="3.2" stroke="#ffffff" strokeWidth="1.8" fill="none"/>
+    <svg width={width} height={height} viewBox="0 0 64 36" fill="none" aria-label="OVO">
+      <rect width="64" height="36" rx="8" fill="#4c3494"/>
+      <text x="32" y="24" textAnchor="middle" fill="#ffffff" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="16" fontWeight="900" letterSpacing="1.2">OVO</text>
     </svg>
   );
 }
 
-function GopayIcon({size=32}:{size?:number}){
+function GopayIcon({height=24}:{height?:number}){
+  const width=Math.round(height*2.05);
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-label="GoPay">
-      <circle cx="16" cy="16" r="16" fill="#00aa13"/>
-      {/* Open ring */}
-      <path d="M16 7.5a8.5 8.5 0 1 1-6 2.5" stroke="#ffffff" strokeWidth="2.8" strokeLinecap="round" fill="none"/>
-      {/* Center dot */}
-      <circle cx="16" cy="16" r="2.8" fill="#ffffff"/>
+    <svg width={width} height={height} viewBox="0 0 74 36" fill="none" aria-label="GoPay">
+      <rect width="74" height="36" rx="8" fill="#00aa13"/>
+      <circle cx="17" cy="18" r="6.2" stroke="#ffffff" strokeWidth="2.3" fill="none"/>
+      <circle cx="17" cy="18" r="2.2" fill="#ffffff"/>
+      <text x="27.5" y="22" fill="#ffffff" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="12" fontWeight="850" letterSpacing="-0.2">gopay</text>
     </svg>
   );
 }
@@ -123,7 +121,7 @@ export function VivreQrisCard({
           ctx.moveTo(x+r,y);
           ctx.lineTo(x+rw-r,y);
           ctx.quadraticCurveTo(x+rw,y,x+rw,y+r);
-          ctx.lineTo(x+rw-r,y+rh);
+          ctx.lineTo(x+rw,y+rh-r);
           ctx.quadraticCurveTo(x+rw,y+rh,x+rw-r,y+rh);
           ctx.lineTo(x+r,y+rh);
           ctx.quadraticCurveTo(x,y+rh,x,y+rh-r);
@@ -132,11 +130,11 @@ export function VivreQrisCard({
           ctx.closePath();
         };
 
-        // Outer Placard Frame: Vibrant Vermilion-to-Gold VivrePlay Gradient
-        const grad=ctx.createLinearGradient(0,0,0,h);
-        grad.addColorStop(0,'#bb3d2f');
-        grad.addColorStop(0.55,'#df7a28');
-        grad.addColorStop(1,'#e5a334');
+        // Outer Placard Frame: VivrePlay Navy-to-Gold Gradient
+        const grad=ctx.createLinearGradient(0,0,w*0.35,h);
+        grad.addColorStop(0,'#08111d');
+        grad.addColorStop(0.55,'#13263c');
+        grad.addColorStop(1,'#d8a63b');
         roundRectPath(0,0,w,h,48);
         ctx.fillStyle=grad;
         ctx.fill();
@@ -171,9 +169,9 @@ export function VivreQrisCard({
           ctx.drawImage(compassImg,vx-195,qy+2,42,42);
         }
 
-        // Title: Scan to Pay / Pindai untuk Membayar (Bold Vermilion)
+        // Title: Scan to Pay / Pindai untuk Membayar (Deep Navy)
         ctx.textAlign='center';
-        ctx.fillStyle='#bb3d2f';
+        ctx.fillStyle='#0e1b2a';
         ctx.font='800 44px system-ui,-apple-system,BlinkMacSystemFont,Roboto,sans-serif';
         ctx.fillText(isId?'Pindai untuk Membayar':'Scan to Pay',w/2,185);
 
@@ -196,74 +194,82 @@ export function VivreQrisCard({
         ctx.fillText(isId?'QR Code diterima di':'QR Code accepted in',w/2,828);
 
         // 4 Official Wallet Badges
-        const iconY=875;
-        const iconSize=58;
-        const iconGap=32;
-        const startX=w/2-(iconSize*2+iconGap*1.5);
+        const badgeY=875;
+        const badgeH=52;
+        const badgeGap=16;
+        const spW=142;
+        const dnW=120;
+        const ovW=96;
+        const gpW=120;
+        const totalW=spW+dnW+ovW+gpW+badgeGap*3;
+        let bx=(w-totalW)/2;
 
-        // 1. ShopeePay (Orange rounded square)
-        const sx=startX;
-        roundRectPath(sx,iconY,iconSize,iconSize,14);
+        // 1. ShopeePay
+        roundRectPath(bx,badgeY,spW,badgeH,12);
         ctx.fillStyle='#ee4d2d';
         ctx.fill();
+        roundRectPath(bx+14,badgeY+15,22,22,4);
+        ctx.fillStyle='#ffffff';
+        ctx.fill();
         ctx.strokeStyle='#ffffff';
-        ctx.lineWidth=3.2;
+        ctx.lineWidth=2.4;
         ctx.beginPath();
-        ctx.arc(sx+iconSize/2,iconY+20,7,Math.PI,0);
+        ctx.arc(bx+25,badgeY+15,5.5,Math.PI,0);
         ctx.stroke();
         ctx.textAlign='center';
+        ctx.fillStyle='#ee4d2d';
+        ctx.font='900 15px system-ui,-apple-system,sans-serif';
+        ctx.fillText('S',bx+25,badgeY+31);
+        ctx.textAlign='left';
         ctx.fillStyle='#ffffff';
-        ctx.font='800 28px system-ui,-apple-system,sans-serif';
-        ctx.fillText('S',sx+iconSize/2,iconY+45);
+        ctx.font='800 16px system-ui,-apple-system,sans-serif';
+        ctx.fillText('ShopeePay',bx+43,badgeY+32);
+        bx+=spW+badgeGap;
 
-        // 2. DANA (Blue circle with wallet)
-        const dx=startX+(iconSize+iconGap);
-        ctx.beginPath();
-        ctx.arc(dx+iconSize/2,iconY+iconSize/2,iconSize/2,0,Math.PI*2);
+        // 2. DANA
+        roundRectPath(bx,badgeY,dnW,badgeH,12);
         ctx.fillStyle='#118eea';
         ctx.fill();
-        roundRectPath(dx+13,iconY+19,iconSize-26,iconSize-34,5);
-        ctx.strokeStyle='#ffffff';
-        ctx.lineWidth=3.2;
-        ctx.stroke();
         ctx.beginPath();
-        ctx.arc(dx+iconSize-19,iconY+iconSize/2+2,2.8,0,Math.PI*2);
+        ctx.arc(bx+25,badgeY+badgeH/2,11,0,Math.PI*2);
         ctx.fillStyle='#ffffff';
         ctx.fill();
+        ctx.fillStyle='#118eea';
+        ctx.fillRect(bx+19,badgeY+23,12,6);
+        ctx.textAlign='left';
+        ctx.fillStyle='#ffffff';
+        ctx.font='900 20px system-ui,-apple-system,sans-serif';
+        ctx.fillText('DANA',bx+44,badgeY+33);
+        bx+=dnW+badgeGap;
 
-        // 3. OVO (Purple circle with concentric rings)
-        const ox=startX+(iconSize+iconGap)*2;
-        ctx.beginPath();
-        ctx.arc(ox+iconSize/2,iconY+iconSize/2,iconSize/2,0,Math.PI*2);
-        ctx.fillStyle='#4c2a86';
+        // 3. OVO
+        roundRectPath(bx,badgeY,ovW,badgeH,12);
+        ctx.fillStyle='#4c3494';
         ctx.fill();
-        ctx.beginPath();
-        ctx.arc(ox+iconSize/2,iconY+iconSize/2,15,0,Math.PI*2);
-        ctx.strokeStyle='#ffffff';
-        ctx.lineWidth=4.8;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(ox+iconSize/2,iconY+iconSize/2,5.5,0,Math.PI*2);
-        ctx.strokeStyle='#ffffff';
-        ctx.lineWidth=3;
-        ctx.stroke();
+        ctx.textAlign='center';
+        ctx.fillStyle='#ffffff';
+        ctx.font='900 24px system-ui,-apple-system,sans-serif';
+        ctx.fillText('OVO',bx+ovW/2,badgeY+34);
+        bx+=ovW+badgeGap;
 
-        // 4. GoPay (Green circle with open ring and dot)
-        const gx=startX+(iconSize+iconGap)*3;
-        ctx.beginPath();
-        ctx.arc(gx+iconSize/2,iconY+iconSize/2,iconSize/2,0,Math.PI*2);
+        // 4. GoPay
+        roundRectPath(bx,badgeY,gpW,badgeH,12);
         ctx.fillStyle='#00aa13';
         ctx.fill();
         ctx.beginPath();
-        ctx.arc(gx+iconSize/2,iconY+iconSize/2,15,0.7*Math.PI,2.3*Math.PI);
+        ctx.arc(bx+24,badgeY+badgeH/2,10,0,Math.PI*2);
         ctx.strokeStyle='#ffffff';
-        ctx.lineWidth=4.8;
-        ctx.lineCap='round';
+        ctx.lineWidth=3.6;
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(gx+iconSize/2,iconY+iconSize/2,4.8,0,Math.PI*2);
+        ctx.arc(bx+24,badgeY+badgeH/2,3.6,0,Math.PI*2);
         ctx.fillStyle='#ffffff';
         ctx.fill();
+        ctx.textAlign='left';
+        ctx.fillStyle='#ffffff';
+        ctx.font='800 19px system-ui,-apple-system,sans-serif';
+        ctx.fillText('gopay',bx+42,badgeY+32);
+        ctx.textAlign='center';
 
         // "and other platforms that support QRIS"
         ctx.fillStyle='#4b5563';
@@ -277,17 +283,17 @@ export function VivreQrisCard({
           const amountBoxX=(w-amountBoxW)/2;
           const amountBoxY=1045;
           roundRectPath(amountBoxX,amountBoxY,amountBoxW,amountBoxH,18);
-          ctx.fillStyle='#fff9f0';
+          ctx.fillStyle='#fbf6ea';
           ctx.fill();
-          ctx.strokeStyle='#eed8b3';
+          ctx.strokeStyle='#e6cf99';
           ctx.lineWidth=2;
           ctx.stroke();
 
-          ctx.fillStyle='#716550';
+          ctx.fillStyle='#6e5c33';
           ctx.font='600 21px system-ui,-apple-system,BlinkMacSystemFont,Roboto,sans-serif';
           ctx.fillText(isId?'Total pembayaran:':'Amount due:',w/2,amountBoxY+36);
 
-          ctx.fillStyle='#bb3d2f';
+          ctx.fillStyle='#0e1b2a';
           ctx.font='800 34px system-ui,-apple-system,BlinkMacSystemFont,Roboto,sans-serif';
           ctx.fillText(formatMoney(amount,currency),w/2,amountBoxY+74);
         }
@@ -356,10 +362,10 @@ export function VivreQrisCard({
               <div className="checkout-qris-accepted">
                 <span>{t('QR Code accepted in','QR Code diterima di')}</span>
                 <div className="checkout-qris-wallets" role="group" aria-label={t('Supported e-wallets','Dompet digital yang didukung')}>
-                  <ShopeePayIcon size={compact?26:30}/>
-                  <DanaIcon size={compact?26:30}/>
-                  <OvoIcon size={compact?26:30}/>
-                  <GopayIcon size={compact?26:30}/>
+                  <ShopeePayIcon height={compact?22:25}/>
+                  <DanaIcon height={compact?22:25}/>
+                  <OvoIcon height={compact?22:25}/>
+                  <GopayIcon height={compact?22:25}/>
                 </div>
                 <small className="checkout-qris-wallets-note">{t('and other platforms that support QRIS','dan aplikasi pembayaran lain yang mendukung QRIS')}</small>
               </div>
