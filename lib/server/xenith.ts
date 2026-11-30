@@ -57,6 +57,25 @@ const LEGACY_CHANNEL_SETTINGS_KEY = 'ipaymu_payment_channels';
 const MAX_TIMED_OUT_ATTEMPT_WAIT_MS = 24 * 60 * 60 * 1000;
 
 let paymentChannelsCache: { mode: XenithMode; expiresAt: number; options: XenithPaymentOption[] } | null = null;
+let cfEnvCache: Record<string, unknown> | null = null;
+
+async function ensureCfEnv(): Promise<void> {
+  if (cfEnvCache) return;
+  try {
+    const mod = (await import('cloudflare:workers')) as unknown as { env?: Record<string, unknown> };
+    if (mod?.env && typeof mod.env === 'object') {
+      cfEnvCache = mod.env;
+    }
+  } catch {
+    cfEnvCache = {};
+  }
+}
+
+function envVar(name: string): string | undefined {
+  const cfVal = cfEnvCache?.[name];
+  if (typeof cfVal === 'string') return cfVal;
+  return process.env[name];
+}
 
 function readKeyPair(accessEnv: string | undefined, secretEnv: string | undefined): KeyPair | null {
   const accessKey = (accessEnv ?? '').trim();
@@ -66,11 +85,11 @@ function readKeyPair(accessEnv: string | undefined, secretEnv: string | undefine
 
 function resolveCredentials(kind: 'read' | 'write'): { primary: KeyPair; fallback: KeyPair | null } {
   const readPair =
-    readKeyPair(process.env.XENITH_READ_ACCESS_KEY, process.env.XENITH_READ_SECRET_KEY) ??
-    readKeyPair(process.env.XENITH_ACCESS_KEY, process.env.XENITH_SECRET_KEY);
+    readKeyPair(envVar('XENITH_READ_ACCESS_KEY'), envVar('XENITH_READ_SECRET_KEY')) ??
+    readKeyPair(envVar('XENITH_ACCESS_KEY'), envVar('XENITH_SECRET_KEY'));
   const writePair =
-    readKeyPair(process.env.XENITH_WRITE_ACCESS_KEY, process.env.XENITH_WRITE_SECRET_KEY) ??
-    readKeyPair(process.env.XENITH_ACCESS_KEY, process.env.XENITH_SECRET_KEY);
+    readKeyPair(envVar('XENITH_WRITE_ACCESS_KEY'), envVar('XENITH_WRITE_SECRET_KEY')) ??
+    readKeyPair(envVar('XENITH_ACCESS_KEY'), envVar('XENITH_SECRET_KEY'));
 
   const primary = kind === 'read' ? (readPair ?? writePair) : (writePair ?? readPair);
   if (!primary) {
@@ -87,8 +106,8 @@ function resolveCredentials(kind: 'read' | 'write'): { primary: KeyPair; fallbac
 }
 
 export function getXenithMode(): XenithMode {
-  if (process.env.VIVREPLAY_DEPLOY_ENV === 'staging') return 'sandbox';
-  const raw = (process.env.XENITH_MODE ?? '').trim().toLowerCase();
+  if (envVar('VIVREPLAY_DEPLOY_ENV') === 'staging') return 'sandbox';
+  const raw = (envVar('XENITH_MODE') ?? '').trim().toLowerCase();
   if (raw === 'sandbox') return 'sandbox';
   if (raw === 'production') return 'production';
   return 'production';
@@ -182,8 +201,8 @@ async function xenithFetchRaw(
     ...(options.extraHeaders ?? {}),
   };
 
-  const proxyUrl = (process.env.XENITH_EGRESS_PROXY_URL ?? '').trim();
-  const proxySecret = (process.env.XENITH_EGRESS_PROXY_SECRET ?? process.env.IPAYMU_EGRESS_PROXY_SECRET ?? '').trim();
+  const proxyUrl = (envVar('XENITH_EGRESS_PROXY_URL') ?? '').trim();
+  const proxySecret = (envVar('XENITH_EGRESS_PROXY_SECRET') ?? envVar('IPAYMU_EGRESS_PROXY_SECRET') ?? '').trim();
   if (proxyUrl && proxySecret) {
     const nonceBytes = new Uint8Array(16);
     crypto.getRandomValues(nonceBytes);
@@ -237,6 +256,7 @@ async function xenithRequest<T>(
     timeoutMs?: number;
   },
 ): Promise<T> {
+  await ensureCfEnv();
   const { primary, fallback } = resolveCredentials(options.kind);
   const bodyText = options.body ? JSON.stringify(options.body) : '';
   let response = await xenithFetchRaw(pathWithQuery, {
@@ -701,7 +721,8 @@ export function xenithPayableTotal(
 }
 
 export async function parseAndVerifyXenithCallback(request: Request): Promise<XenithCallbackPayload | null> {
-  const secret = (process.env.XENITH_WEBHOOK_SIGNATURE_SECRET ?? '').trim();
+  await ensureCfEnv();
+  const secret = (envVar('XENITH_WEBHOOK_SIGNATURE_SECRET') ?? '').trim();
   if (!secret) return null;
 
   const timestamp = (request.headers.get('X-Xenith-Timestamp') ?? '').trim();
