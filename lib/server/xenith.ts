@@ -280,7 +280,18 @@ async function xenithRequest<T>(
         ? errObj.message.trim()
         : `Xenithpay request failed (${response.status}).`;
     const code = typeof errObj.code === 'string' ? errObj.code : 'XENITH_ERROR';
-    console.error('xenith_api_error', { pathWithQuery, mode: getXenithMode(), status: response.status, code, msg });
+    const getter = (globalThis as Record<string, unknown>).__vivreplayGetCfEnv as (() => Record<string, unknown>) | undefined;
+    const cfEnv = typeof getter === 'function' ? getter() : undefined;
+    console.error('xenith_api_error', {
+      pathWithQuery,
+      mode: getXenithMode(),
+      rawCfMode: cfEnv?.XENITH_MODE,
+      rawProcMode: process.env.XENITH_MODE,
+      hasGetter: typeof getter === 'function',
+      status: response.status,
+      code,
+      msg,
+    });
     throw new XenithApiError(msg, response.status, code);
   }
 
