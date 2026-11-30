@@ -126,3 +126,49 @@ func TestEgressRejectsInvalidSignatureAndDisallowedRoute(t *testing.T) {
 		t.Fatalf("expected 401 for bad signature, got %d", rr2.Code)
 	}
 }
+
+func TestXenithEgressValidationAndSignature(t *testing.T) {
+	srv := newProxyServer()
+	srv.secretProvider = func() string { return testSecret }
+	fixedTime := time.Unix(1700000000, 0)
+	srv.now = func() time.Time { return fixedTime }
+
+	badPathReq := httptest.NewRequest(http.MethodPost, "/api/xenith-egress", nil)
+	badPathReq.Header.Set("x-xenith-method", "GET")
+	badPathReq.Header.Set("x-xenith-path", "/admin/evil")
+	badPathReq.Header.Set("x-xenith-mode", "sandbox")
+	badPathRR := httptest.NewRecorder()
+	srv.routes().ServeHTTP(badPathRR, badPathReq)
+	if badPathRR.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-/v1/ path, got %d", badPathRR.Code)
+	}
+
+	ts := strconv.FormatInt(fixedTime.Unix(), 10)
+	nonce := strings.Repeat("e", 32)
+	sig := signEgress(testSecret, "GET", "/v1/payins/channels", "sandbox", ts, nonce, nil)
+	badSigReq := httptest.NewRequest(http.MethodPost, "/api/xenith-egress", nil)
+	badSigReq.Header.Set("x-xenith-method", "GET")
+	badSigReq.Header.Set("x-xenith-path", "/v1/payins/channels")
+	badSigReq.Header.Set("x-xenith-mode", "sandbox")
+	badSigReq.Header.Set("x-vivreplay-timestamp", ts)
+	badSigReq.Header.Set("x-vivreplay-nonce", nonce)
+	badSigReq.Header.Set("x-vivreplay-signature", strings.Repeat("f", 64))
+	badSigRR := httptest.NewRecorder()
+	srv.routes().ServeHTTP(badSigRR, badSigReq)
+	if badSigRR.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for bad signature, got %d", badSigRR.Code)
+	}
+
+	missingHeadersReq := httptest.NewRequest(http.MethodPost, "/api/xenith-egress", nil)
+	missingHeadersReq.Header.Set("x-xenith-method", "GET")
+	missingHeadersReq.Header.Set("x-xenith-path", "/v1/payins/channels")
+	missingHeadersReq.Header.Set("x-xenith-mode", "sandbox")
+	missingHeadersReq.Header.Set("x-vivreplay-timestamp", ts)
+	missingHeadersReq.Header.Set("x-vivreplay-nonce", nonce)
+	missingHeadersReq.Header.Set("x-vivreplay-signature", sig)
+	missingHeadersRR := httptest.NewRecorder()
+	srv.routes().ServeHTTP(missingHeadersRR, missingHeadersReq)
+	if missingHeadersRR.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when xenith-api-key headers are missing, got %d", missingHeadersRR.Code)
+	}
+}

@@ -338,7 +338,11 @@ func (s *proxyServer) handleXenithEgress(w http.ResponseWriter, r *http.Request)
 	}
 	issuedAt, err := strconv.ParseInt(timestampHeader, 10, 64)
 	nowUnix := s.now().Unix()
-	if err != nil || absInt64(nowUnix-issuedAt) > maxClockSkewSec {
+	diff := nowUnix - issuedAt
+	if diff < 0 {
+		diff = -diff
+	}
+	if err != nil || diff > maxClockSkewSec {
 		s.metrics.authFailures.Add(1)
 		writeJSONError(w, http.StatusUnauthorized, "Expired request")
 		return
