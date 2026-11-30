@@ -708,10 +708,13 @@ export function xenithCheckoutExpiresAt(value: unknown, createdAt?: unknown): st
 
 export function xenithPayableTotal(
   orderAmount: number,
-  _method?: unknown,
+  method?: unknown,
   paymentFee?: unknown,
   providerTotal?: unknown,
 ): number {
+  if (String(method ?? '').trim().toLowerCase() === 'qris') {
+    return Math.round(orderAmount);
+  }
   const totalNum = Number(providerTotal);
   if (Number.isFinite(totalNum) && totalNum >= orderAmount) return Math.round(totalNum);
   const feeNum = Number(paymentFee);
