@@ -1,6 +1,7 @@
 import {z} from 'zod';
-import {errorResponse,guard,HttpError,user} from '@/lib/server/store';
+import {db,errorResponse,guard,HttpError,user} from '@/lib/server/store';
 import {hasXenithPaymentConfig,inquireXenithPayoutAccount,XenithApiError} from '@/lib/server/xenith';
+import {normalizeVerificationName} from '@/lib/server/seller-verification';
 
 const schema=z.object({
   payoutMethod:z.enum(['BANK_TRANSFER','EWALLET']).default('BANK_TRANSFER'),
@@ -11,7 +12,7 @@ const schema=z.object({
 export async function POST(request:Request){
   try{
     guard(request);
-    await user();
+    const profile=await user();
     if(!hasXenithPaymentConfig())throw new HttpError(503,'Bank account verification is temporarily unavailable.');
     const input=schema.parse(await request.json());
     try{
@@ -20,7 +21,13 @@ export async function POST(request:Request){
         channel:input.bankCode,
         accountNumber:input.accountNumber,
       });
-      return Response.json(result,{headers:{'Cache-Control':'private, no-store'}});
+      const matchedProfileName=normalizeVerificationName(result.accountHolderName)===normalizeVerificationName(profile.display_name);
+      await db()
+        .prepare('UPDATE profiles SET bank_verified_at = COALESCE(bank_verified_at, CURRENT_TIMESTAMP), verified_legal_name = ? WHERE id = ?')
+        .bind(result.accountHolderName,profile.id)
+        .run()
+        .catch(()=>undefined);
+      return Response.json({...result,matchedProfileName},{headers:{'Cache-Control':'private, no-store'}});
     }catch(error){
       if(error instanceof XenithApiError){
         throw new HttpError(error.status>=400&&error.status<500?400:502,error.message);

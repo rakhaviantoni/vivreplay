@@ -58,9 +58,12 @@ export async function POST(request:Request){
     const count=await database.prepare('SELECT COUNT(*) AS total FROM seller_payout_accounts WHERE owner_id=?').bind(profile.id).first<{total:number}>();
     if(!stored&&(count?.total??0)>=5)throw new HttpError(400,'You can save up to five bank accounts.');
     const save=stored
-      ?database.prepare('UPDATE seller_payout_accounts SET encrypted_details=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?').bind(encrypted,id,profile.id)
-      :database.prepare('INSERT INTO seller_payout_accounts(id,owner_id,encrypted_details) SELECT ?,?,? WHERE (SELECT COUNT(*) FROM seller_payout_accounts WHERE owner_id=?)<5').bind(id,profile.id,encrypted,profile.id);
+      ?database.prepare('UPDATE seller_payout_accounts SET encrypted_details=?,bank_verified=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND owner_id=?').bind(encrypted,verified?1:0,id,profile.id)
+      :database.prepare('INSERT INTO seller_payout_accounts(id,owner_id,encrypted_details,bank_verified) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM seller_payout_accounts WHERE owner_id=?)<5').bind(id,profile.id,encrypted,verified?1:0,profile.id);
     const statements=[save];
+    if(verified){
+      statements.push(database.prepare('UPDATE profiles SET bank_verified_at=COALESCE(bank_verified_at,CURRENT_TIMESTAMP),verified_legal_name=? WHERE id=?').bind(input.accountHolder,profile.id));
+    }
     if(input.makeDefault||!count?.total){
       statements.push(database.prepare('UPDATE seller_payout_accounts SET is_default=0 WHERE owner_id=? AND EXISTS(SELECT 1 FROM seller_payout_accounts WHERE id=? AND owner_id=?)').bind(profile.id,id,profile.id));
       statements.push(database.prepare('UPDATE seller_payout_accounts SET is_default=1 WHERE id=? AND owner_id=?').bind(id,profile.id));

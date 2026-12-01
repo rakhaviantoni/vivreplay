@@ -809,6 +809,25 @@ export type XenithPayoutChannel = {
   name: string;
 };
 
+export const DEFAULT_IDR_PAYOUT_CHANNELS: XenithPayoutChannel[] = [
+  { method: 'BANK_TRANSFER', channel: 'CENAIDJA', name: 'Bank BCA' },
+  { method: 'BANK_TRANSFER', channel: 'BMRIIDJA', name: 'Bank Mandiri' },
+  { method: 'BANK_TRANSFER', channel: 'BRINIDJA', name: 'Bank BRI' },
+  { method: 'BANK_TRANSFER', channel: 'BNINIDJA', name: 'Bank BNI' },
+  { method: 'BANK_TRANSFER', channel: 'BSMDIDJA', name: 'Bank Syariah Indonesia (BSI)' },
+  { method: 'BANK_TRANSFER', channel: 'BNIAIDJA', name: 'Bank CIMB Niaga' },
+  { method: 'BANK_TRANSFER', channel: 'BBBAIDJA', name: 'Bank Permata' },
+  { method: 'BANK_TRANSFER', channel: 'BDINIDJA', name: 'Bank Danamon' },
+  { method: 'BANK_TRANSFER', channel: 'SEABIDJ1', name: 'SeaBank Indonesia' },
+  { method: 'BANK_TRANSFER', channel: 'JAGBIDJA', name: 'Bank Jago' },
+  { method: 'BANK_TRANSFER', channel: 'BTPNIDJA', name: 'Bank BTPN / Jenius' },
+  { method: 'EWALLET', channel: 'OVO', name: 'OVO' },
+  { method: 'EWALLET', channel: 'DANA', name: 'DANA' },
+  { method: 'EWALLET', channel: 'GOPAY', name: 'GoPay' },
+  { method: 'EWALLET', channel: 'SHOPEEPAY', name: 'ShopeePay' },
+  { method: 'EWALLET', channel: 'LINKAJA', name: 'LinkAja' },
+];
+
 let payoutChannelsCache: { mode: XenithMode; expiresAt: number; channels: XenithPayoutChannel[] } | null = null;
 
 export async function getXenithPayoutChannels(options?: { forceRefresh?: boolean }): Promise<XenithPayoutChannel[]> {

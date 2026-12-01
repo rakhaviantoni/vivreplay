@@ -1,4 +1,5 @@
 import {env} from 'cloudflare:workers';
+import {sellerVerifiedSql} from './seller-verification';
 import {
   computeInitialAuctionEndsAtMs,
   computeMinimumNextBid,
@@ -255,7 +256,7 @@ export async function getAuctionDetail(
     auction=await finalizeAuction(db,listingId,itemKey)??auction;
   }
   const bidsResult=await db.prepare(`SELECT b.id,b.listing_id AS listingId,b.item_key AS itemKey,b.bidder_id AS bidderId,b.bidder_name AS bidderName,p.username AS bidderUsername,
-      EXISTS(SELECT 1 FROM seller_social_connections sc WHERE sc.seller_id=b.bidder_id) AS bidderVerified,
+      ${sellerVerifiedSql('b.bidder_id')} AS bidderVerified,
       b.amount,b.created_at AS createdAt
     FROM market_auction_bids b
     LEFT JOIN profiles p ON p.id=b.bidder_id
@@ -285,7 +286,7 @@ export async function getAuctionWatchers(db:DB,listingId:string):Promise<Auction
   const res=await db.prepare(`SELECT s.owner_id AS userId,
       COALESCE(NULLIF(TRIM(p.display_name),''),p.username,'Collector') AS name,
       p.username,
-      EXISTS(SELECT 1 FROM seller_social_connections sc WHERE sc.seller_id=s.owner_id) AS verified,
+      ${sellerVerifiedSql('s.owner_id')} AS verified,
       s.created_at AS createdAt
     FROM market_saved_listings s
     JOIN profiles p ON p.id=s.owner_id
