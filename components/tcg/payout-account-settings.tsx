@@ -5,12 +5,15 @@ import {toast} from 'sonner';
 import {api} from '@/lib/client';
 import {Picker} from './catalog';
 
-type Account={id:string;bankName:string;accountHolder:string;lastFour:string;isDefault:boolean};
+type Account={id:string;bankName:string;bankCode?:string|null;payoutMethod?:'BANK_TRANSFER'|'EWALLET'|null;accountHolder:string;lastFour:string;verified?:boolean;isDefault:boolean};
+type PayoutChannel={method:'BANK_TRANSFER'|'EWALLET';channel:string;name:string};
 type PayoutState={earned:number;reserved:number;available:number;pendingSettlement:number;nextSettlementAt:string|null;defaultBankAccountId:string|null;minimumPayout:number;requests:Array<{id:string;amount:number;currency:string;status:string;transactionReference:string|null;failureReason:string|null;createdAt:string}>};
-const empty={bankName:'',accountHolder:'',accountNumber:'',makeDefault:false};
+const empty={bankName:'',bankCode:'',payoutMethod:'BANK_TRANSFER' as 'BANK_TRANSFER'|'EWALLET',accountHolder:'',accountNumber:'',verified:false,inquiryId:'',makeDefault:false};
 export function PayoutAccountSettings({language}:{language:'EN'|'ID'}){
   const t=(en:string,id:string)=>language==='ID'?id:en;
   const [accounts,setAccounts]=useState<Account[]>([]);
+  const [channels,setChannels]=useState<PayoutChannel[]>([]);
+  const [inquiring,setInquiring]=useState(false);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -26,7 +29,7 @@ export function PayoutAccountSettings({language}:{language:'EN'|'ID'}){
 
   const load=async()=>{
     setError('');
-    try{const [result,payoutState]=await Promise.all([api<{accounts:Account[]}>('/api/profile/bank-accounts'),api<PayoutState>('/api/profile/payouts')]);setAccounts(result.accounts);setPayout(payoutState);setPayoutBankId(current=>result.accounts.some(account=>account.id===current)?current:payoutState.defaultBankAccountId||result.accounts.find(account=>account.isDefault)?.id||result.accounts[0]?.id||'');setPayoutAmount(current=>current||String(payoutState.available||''));}
+    try{const [result,payoutState,channelsState]=await Promise.all([api<{accounts:Account[]}>('/api/profile/bank-accounts'),api<PayoutState>('/api/profile/payouts'),api<{channels?:PayoutChannel[]}>('/api/profile/bank-accounts/channels').catch(()=>({channels:[]}))]);setAccounts(result.accounts);setPayout(payoutState);if(Array.isArray(channelsState.channels)&&channelsState.channels.length)setChannels(channelsState.channels);setPayoutBankId(current=>result.accounts.some(account=>account.id===current)?current:payoutState.defaultBankAccountId||result.accounts.find(account=>account.isDefault)?.id||result.accounts[0]?.id||'');setPayoutAmount(current=>current||String(payoutState.available||''));}
     catch{setError(t('Bank accounts could not load. Please try again.','Rekening bank belum dapat dimuat. Coba lagi.'));}
     finally{setLoading(false);}
   };
@@ -38,10 +41,22 @@ export function PayoutAccountSettings({language}:{language:'EN'|'ID'}){
   };
   useEffect(()=>{void load();},[]);
 
+  const verifyAccount=async()=>{
+    if(!form.bankCode||!form.accountNumber){toast.error(t('Select a bank and enter the account number first.','Pilih bank dan masukkan nomor rekening terlebih dahulu.'));return;}
+    setInquiring(true);setError('');
+    try{
+      const res=await api<{id?:string|null;accountHolderName:string;verified:boolean}>('/api/profile/bank-accounts/inquiry',{payoutMethod:form.payoutMethod,bankCode:form.bankCode,accountNumber:form.accountNumber},'POST');
+      setForm(current=>({...current,accountHolder:res.accountHolderName,verified:true,inquiryId:res.id??''}));
+      toast.success(t(`Verified: ${res.accountHolderName}`,`Terverifikasi: ${res.accountHolderName}`));
+    }catch(cause){
+      setForm(current=>({...current,verified:false,inquiryId:''}));
+      toast.error(cause instanceof Error?cause.message:t('Could not verify this account','Rekening tidak dapat diverifikasi'));
+    }finally{setInquiring(false);}
+  };
   const save=async(event:FormEvent)=>{
     event.preventDefault();setBusy(true);setError('');
     try{
-      await api('/api/profile/bank-accounts',{id:editing??undefined,bankName:form.bankName==='Other'?customBank:form.bankName,accountHolder:form.accountHolder,accountNumber:form.accountNumber||undefined,makeDefault:form.makeDefault});
+      await api('/api/profile/bank-accounts',{id:editing??undefined,bankName:form.bankName==='Other'?customBank:form.bankName,bankCode:form.bankCode||undefined,payoutMethod:form.bankCode?form.payoutMethod:undefined,accountHolder:form.accountHolder,accountNumber:form.accountNumber||undefined,verified:form.verified,inquiryId:form.inquiryId||undefined,makeDefault:form.makeDefault});
       await load();setShowForm(false);setEditing(null);setForm(empty);setCustomBank('');
       toast.success(t('Bank account saved','Rekening bank disimpan'));
     }catch{setError(t('Bank account could not be saved. Check the details and try again.','Rekening bank gagal disimpan. Periksa datanya dan coba lagi.'));}
@@ -59,8 +74,9 @@ export function PayoutAccountSettings({language}:{language:'EN'|'ID'}){
   };
   const startEdit=(account:Account)=>{
     const known=['BCA','Mandiri','BRI','BNI','BSI','CIMB Niaga','Permata','Danamon','BTPN','SeaBank'];
-    const isKnown=known.includes(account.bankName);
-    setEditing(account.id);setForm({bankName:isKnown?account.bankName:'Other',accountHolder:account.accountHolder,accountNumber:'',makeDefault:account.isDefault});setCustomBank(isKnown?'':account.bankName);setShowForm(true);setConfirmDelete(null);
+    const matchedChannel=channels.find(c=>c.channel===account.bankCode||c.name===account.bankName);
+    const isKnown=Boolean(matchedChannel)||known.includes(account.bankName);
+    setEditing(account.id);setForm({bankName:matchedChannel?matchedChannel.name:isKnown?account.bankName:'Other',bankCode:matchedChannel?.channel??account.bankCode??'',payoutMethod:matchedChannel?.method??account.payoutMethod??'BANK_TRANSFER',accountHolder:account.accountHolder,accountNumber:'',verified:Boolean(account.verified),inquiryId:'',makeDefault:account.isDefault});setCustomBank(isKnown?'':account.bankName);setShowForm(true);setConfirmDelete(null);
   };
 
   return <div className="profile-tab-content payout-settings">
@@ -69,7 +85,7 @@ export function PayoutAccountSettings({language}:{language:'EN'|'ID'}){
     {loading?<div className="shipping-options-skeleton" role="status" aria-label={t('Loading bank accounts','Memuat rekening bank')}>{[0,1].map(index=><div key={index}><span><i/><i/></span><i/></div>)}</div>:<>
       {error&&<div className="payout-error" role="alert"><p>{error}</p><button type="button" className="button secondary" disabled={busy} onClick={()=>void load()}>{t('Retry','Coba lagi')}</button></div>}
       {accounts.length>0?<ul className="payout-accounts">{accounts.map(account=><li key={account.id}>
-        <div className="payout-account-info"><strong>{account.bankName}{account.isDefault&&<span className="payout-default">{t('Default','Utama')}</span>}</strong><span>{account.accountHolder}</span><small>•••• {account.lastFour} - {t('Not verified','Belum diverifikasi')}</small></div>
+        <div className="payout-account-info"><strong>{account.bankName}{account.isDefault&&<span className="payout-default">{t('Default','Utama')}</span>}</strong><span>{account.accountHolder}</span><small>•••• {account.lastFour} - {account.verified?t('Verified','Terverifikasi'):t('Not verified','Belum diverifikasi')}</small></div>
         <div className="payout-account-actions">{confirmDelete===account.id?<><span>{t('Remove this account?','Hapus rekening ini?')}</span><button type="button" className="button secondary" disabled={busy} onClick={()=>void update(account,'DELETE')}>{t('Remove','Hapus')}</button><button type="button" className="button secondary" disabled={busy} onClick={()=>setConfirmDelete(null)}>{t('Cancel','Batal')}</button></>:<>
           {!account.isDefault&&<button type="button" className="button secondary" disabled={busy} onClick={()=>void update(account,'PATCH')}>{t('Make default','Jadikan utama')}</button>}
           <button type="button" className="button secondary" disabled={busy} onClick={()=>startEdit(account)}><PencilSimpleIcon size={15}/>{t('Edit','Ubah')}</button>
@@ -79,8 +95,8 @@ export function PayoutAccountSettings({language}:{language:'EN'|'ID'}){
       {!showForm&&<button type="button" className="button secondary payout-add" disabled={busy||accounts.length>=5} onClick={()=>{setEditing(null);setForm({...empty,makeDefault:accounts.length===0});setShowForm(true);}}><PlusIcon size={16}/>{t('Add bank account','Tambah rekening bank')}</button>}
       {showForm&&<form className="form-stack payout-form" onSubmit={save}>
         <h3>{editing?t('Edit bank account','Ubah rekening bank'):t('Add bank account','Tambah rekening bank')}</h3>
-        <div className="form-row"><label>{t('Bank name','Nama bank')}<Picker value={form.bankName} onChange={bankName=>setForm({...form,bankName})} label={t('Bank name','Nama bank')} options={['BCA','Mandiri','BRI','BNI','BSI','CIMB Niaga','Permata','Danamon','BTPN','SeaBank','Other'].map(name=>({value:name,label:name==='Other'?t('Other','Lainnya'):name}))}/>{form.bankName==='Other'&&<input aria-label={t('Enter bank name','Masukkan nama bank')} required minLength={2} maxLength={80} autoComplete="off" value={customBank} placeholder={t('Enter bank name','Masukkan nama bank')} onChange={event=>setCustomBank(event.target.value)}/>}</label><label>{t('Account holder','Nama pemilik rekening')}<input required minLength={2} maxLength={120} autoComplete="off" value={form.accountHolder} onChange={event=>setForm({...form,accountHolder:event.target.value})}/><small>{t('Enter the name as it appears on your bank account','Masukkan nama sesuai yang tercatat di bank')}</small></label></div>
-        <label>{t('Account number','Nomor rekening')}<input required={!editing} inputMode="numeric" pattern="[0-9]{6,34}" maxLength={34} autoComplete="off" data-lpignore="true" value={form.accountNumber} onChange={event=>setForm({...form,accountNumber:event.target.value.replace(/\D/g,'')})}/>{editing&&<small>{t('Leave blank to keep the saved number','Kosongkan untuk mempertahankan nomor tersimpan')}</small>}</label>
+        <div className="form-row"><label>{t('Bank / e-wallet','Bank / e-wallet')}{channels.length>0?<Picker value={form.bankCode} onChange={code=>{const match=channels.find(c=>c.channel===code);if(match)setForm({...form,bankCode:match.channel,bankName:match.name,payoutMethod:match.method,verified:false,inquiryId:''});else if(code==='Other')setForm({...form,bankCode:'',bankName:'Other',verified:false,inquiryId:''});}} label={t('Bank / e-wallet','Bank / e-wallet')} options={[...channels.map(c=>({value:c.channel,label:c.method==='EWALLET'?`${c.name} (E-Wallet)`:c.name})),{value:'Other',label:t('Other','Lainnya')}]}/>:<Picker value={form.bankName} onChange={bankName=>setForm({...form,bankName,bankCode:'',verified:false,inquiryId:''})} label={t('Bank name','Nama bank')} options={['BCA','Mandiri','BRI','BNI','BSI','CIMB Niaga','Permata','Danamon','BTPN','SeaBank','Other'].map(name=>({value:name,label:name==='Other'?t('Other','Lainnya'):name}))}/>}{form.bankName==='Other'&&<input aria-label={t('Enter bank name','Masukkan nama bank')} required minLength={2} maxLength={80} autoComplete="off" value={customBank} placeholder={t('Enter bank name','Masukkan nama bank')} onChange={event=>setCustomBank(event.target.value)}/>}</label><label>{t('Account holder','Nama pemilik rekening')}<input required minLength={2} maxLength={120} autoComplete="off" value={form.accountHolder} onChange={event=>setForm({...form,accountHolder:event.target.value,verified:false,inquiryId:''})}/><small>{t('Enter the name as it appears on your bank account','Masukkan nama sesuai yang tercatat di bank')}</small></label></div>
+        <label>{t('Account number','Nomor rekening')}<div style={{display:'flex',gap:'8px',alignItems:'center'}}><input style={{flex:1}} required={!editing} inputMode="numeric" pattern="[0-9]{6,34}" maxLength={34} autoComplete="off" data-lpignore="true" value={form.accountNumber} onChange={event=>setForm({...form,accountNumber:event.target.value.replace(/\D/g,''),verified:false,inquiryId:''})}/>{form.bankCode&&form.accountNumber.length>=6&&<button type="button" className="button secondary" disabled={inquiring} onClick={()=>void verifyAccount()}>{inquiring?t('Checking…','Memeriksa…'):form.verified?t('Verified ✓','Terverifikasi ✓'):t('Verify account','Cek rekening')}</button>}</div>{editing&&<small>{t('Leave blank to keep the saved number','Kosongkan untuk mempertahankan nomor tersimpan')}</small>}</label>
         <label className="payout-default-option"><input type="checkbox" checked={form.makeDefault} disabled={accounts.length===0||accounts.some(account=>account.id===editing&&account.isDefault)} onChange={event=>setForm({...form,makeDefault:event.target.checked})}/><span>{t('Use as my default account','Jadikan rekening utama')}</span></label>
         <div className="payout-form-actions"><button type="submit" className="button" disabled={busy||!form.bankName||(form.bankName==='Other'&&customBank.trim().length<2)}><FloppyDiskIcon size={16}/>{busy?t('Saving…','Menyimpan…'):t('Save bank account','Simpan rekening')}</button><button type="button" className="button secondary" disabled={busy} onClick={()=>{setShowForm(false);setEditing(null);setForm(empty);setCustomBank('');}}>{t('Cancel','Batal')}</button></div>
       </form>}

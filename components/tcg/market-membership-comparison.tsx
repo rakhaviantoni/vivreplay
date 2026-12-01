@@ -22,7 +22,7 @@ export function MarketMembershipComparison({locale,selectedPeriod,freeListings,m
     [t('Market service fee','Biaya layanan Market'),`${freeFee}%`,`${proFee}%`],
     [t('Listing Boost / Spotlight','Sorotan Listing'),t('Pay per boost (from IDR 4,000)','Bayar per sorotan (mulai IDR 4.000)'),selectedIsAnnual?t('4 free 3-day boosts/mo (48/yr) + 60% off','4 sorotan 3 hari gratis/bln (48/thn) + diskon 60%'):t('2 free 3-day boosts/mo + 50% off','2 sorotan 3 hari gratis/bln + diskon 50%')],
     [t('Auctions & Snipe Protection','Lelang & Anti-Snipe'),t('Up to 2 active (24h schedule)','Maks. 2 aktif (jadwal 24 jam)'),selectedIsAnnual?t('Unlimited active (30d schedule)','Aktif tanpa batas (jadwal 30 hari)'):t('Up to 25 active (14d schedule)','Maks. 25 aktif (jadwal 14 hari)')],
-    [t('Social auto-publish (Early-Access / Tester)','Auto-post media sosial (Akses Awal / Tester)'),`${freeSocialPosts} / ${t('week','minggu')}`,selectedIsAnnual?t('Unlimited + scheduled','Tanpa batas + terjadwal'):t('25 posts / week + scheduled','25 postingan / minggu + terjadwal')],
+    [t('Direct social publish (Early-Access / Tester)','Publikasi media sosial langsung (Akses Awal / Tester)'),`${freeSocialPosts} / ${t('week','minggu')}`,selectedIsAnnual?t('Unlimited + scheduled','Tanpa batas + terjadwal'):t('25 posts / week + scheduled','25 postingan / minggu + terjadwal')],
     [t('Delivery vouchers','Voucher ongkir'),t('None','Tidak ada'),selectedVoucher],
   ];
   return <div className="market-membership-compare market-membership-compare-wide" aria-label={t('Free and Market Pro comparison','Perbandingan Free dan Market Pro')}>

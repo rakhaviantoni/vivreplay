@@ -24,6 +24,33 @@ export async function POST(request: Request) {
     }
 
     const database = db();
+    const isPayoutWebhook = transactionId.startsWith('payout-') || Boolean((payload.data as Record<string, unknown>)?.destinationPayoutChannel);
+    if (isPayoutWebhook) {
+      const payoutRow = await database
+        .prepare('SELECT id, status FROM seller_payout_requests WHERE id = ? OR transaction_reference = ? LIMIT 1')
+        .bind(orderId, transactionId)
+        .first<{ id: string; status: string }>();
+      if (!payoutRow) {
+        return Response.json({ error: 'Payout request was not found.' }, { status: 404 });
+      }
+      if (payoutRow.status === 'PAID' || payoutRow.status === 'FAILED') {
+        return Response.json({ ok: true, idempotent: true });
+      }
+      const rawStatus = String(payload.data?.status ?? '').toUpperCase();
+      if (['SUCCESS', 'SUCCEEDED', 'COMPLETED'].includes(rawStatus)) {
+        await database
+          .prepare("UPDATE seller_payout_requests SET status = 'PAID', transaction_reference = COALESCE(transaction_reference, ?), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('REQUESTED', 'PROCESSING')")
+          .bind(transactionId, payoutRow.id)
+          .run();
+      } else if (rawStatus === 'FAILED' || rawStatus === 'CANCELLED') {
+        await database
+          .prepare("UPDATE seller_payout_requests SET status = 'FAILED', transaction_reference = COALESCE(transaction_reference, ?), failure_reason = COALESCE(failure_reason, 'Xenithpay payout failed.'), updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status IN ('REQUESTED', 'PROCESSING')")
+          .bind(transactionId, payoutRow.id)
+          .run();
+      }
+      return Response.json({ ok: true });
+    }
+
     const order = await database
       .prepare(
         `SELECT o.id, o.kind, o.buyer_id AS buyerId, o.seller_id AS sellerId, o.listing_id AS listingId,

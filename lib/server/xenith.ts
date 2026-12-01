@@ -803,32 +803,141 @@ export function callbackTransactionId(payload: XenithCallbackPayload): string {
   return String(payload.data?.id ?? '').trim();
 }
 
+export type XenithPayoutChannel = {
+  method: 'BANK_TRANSFER' | 'EWALLET';
+  channel: string;
+  name: string;
+};
+
+let payoutChannelsCache: { mode: XenithMode; expiresAt: number; channels: XenithPayoutChannel[] } | null = null;
+
+export async function getXenithPayoutChannels(options?: { forceRefresh?: boolean }): Promise<XenithPayoutChannel[]> {
+  const mode = getXenithMode();
+  if (!options?.forceRefresh && payoutChannelsCache && payoutChannelsCache.mode === mode && payoutChannelsCache.expiresAt > Date.now()) {
+    return payoutChannelsCache.channels;
+  }
+
+  type PayoutChannelItem = {
+    currency?: string;
+    paymentMethod?: string;
+    paymentChannel?: string;
+    paymentChannelName?: string;
+    status?: string;
+  };
+  const res = await xenithRequest<{ data?: PayoutChannelItem[] }>('/v1/payouts/channels?currency=IDR', {
+    method: 'GET',
+    kind: 'read',
+    timeoutMs: 12_000,
+  });
+
+  const rows = Array.isArray(res.data) ? res.data : [];
+  const channels: XenithPayoutChannel[] = [];
+  for (const row of rows) {
+    if (String(row.currency ?? '').toUpperCase() !== 'IDR') continue;
+    if (String(row.status ?? '').toUpperCase() !== 'ACTIVE') continue;
+    const rawMethod = String(row.paymentMethod ?? '').trim().toUpperCase();
+    const method: 'BANK_TRANSFER' | 'EWALLET' = rawMethod === 'EWALLET' || rawMethod === 'E_WALLET' ? 'EWALLET' : 'BANK_TRANSFER';
+    const channel = String(row.paymentChannel ?? '').trim().toUpperCase();
+    const name = String(row.paymentChannelName ?? channel).trim();
+    if (!channel || !name) continue;
+    channels.push({ method, channel, name });
+  }
+  channels.sort((a, b) => a.name.localeCompare(b.name));
+
+  payoutChannelsCache = {
+    mode,
+    expiresAt: Date.now() + 10 * 60 * 1000,
+    channels,
+  };
+  return channels;
+}
+
+export async function inquireXenithPayoutAccount(input: {
+  payoutMethod?: 'BANK_TRANSFER' | 'EWALLET';
+  channel: string;
+  accountNumber: string;
+}): Promise<{ id: string | null; accountHolderName: string; verified: true }> {
+  const res = await xenithRequest<{
+    id?: string;
+    status?: string;
+    destinationPayoutAccountName?: string;
+    failedReason?: string;
+    data?: {
+      id?: string;
+      status?: string;
+      destinationPayoutAccountName?: string;
+      failedReason?: string;
+    };
+  }>('/v1/account-inquiry/sync', {
+    method: 'POST',
+    kind: 'write',
+    body: {
+      currency: 'IDR',
+      destinationPayoutMethod: input.payoutMethod ?? 'BANK_TRANSFER',
+      destinationPayoutChannel: input.channel.trim().toUpperCase(),
+      destinationPayoutAccount: input.accountNumber.trim(),
+    },
+    timeoutMs: 15_000,
+  });
+
+  const record = res.data && typeof res.data === 'object' ? res.data : res;
+  const status = String(record.status ?? '').trim().toUpperCase();
+  const holder = String(record.destinationPayoutAccountName ?? '').trim();
+  if (status === 'FAILED' || !holder) {
+    const reason = String(record.failedReason ?? '').trim();
+    throw new XenithApiError(
+      reason === 'INVALID_ACCOUNT'
+        ? 'Bank account number was not found at that institution.'
+        : reason || 'Could not verify this bank account.',
+      400,
+      reason || 'INQUIRY_FAILED',
+    );
+  }
+  return {
+    id: record.id ? String(record.id) : null,
+    accountHolderName: holder,
+    verified: true,
+  };
+}
+
 export async function createXenithPayout(input: {
   referenceCode: string;
+  customerReference?: string;
   amount: number;
+  payoutMethod?: 'BANK_TRANSFER' | 'EWALLET';
   channel: string;
   accountNumber: string;
   accountHolderName: string;
   description?: string;
-  callbackUrl?: string;
+  callbackUrl: string;
 }) {
   const idempotencyKey = `payout-${input.referenceCode}`.slice(0, 100);
   const body: Record<string, unknown> = {
     initiatedAmount: Math.round(input.amount),
     currency: 'IDR',
-    destinationPayoutMethod: 'BANK_TRANSFER',
+    destinationPayoutMethod: input.payoutMethod ?? 'BANK_TRANSFER',
     destinationPayoutChannel: input.channel.trim().toUpperCase(),
     destinationPayoutAccount: input.accountNumber.trim(),
     destinationPayoutAccountName: input.accountHolderName.trim(),
     referenceCode: input.referenceCode,
+    customerReference: input.customerReference || input.referenceCode,
     description: (input.description || `VivrePlay Payout ${input.referenceCode}`).slice(0, 200),
-    ...(input.callbackUrl ? { callbackUrl: input.callbackUrl } : {}),
+    callbackUrl: input.callbackUrl,
   };
-  return xenithRequest<Record<string, unknown>>('/v1/payouts', {
+  const res = await xenithRequest<{ data?: Record<string, unknown> } & Record<string, unknown>>('/v1/payouts', {
     method: 'POST',
     kind: 'write',
     body,
     extraHeaders: { 'X-Idempotency-Key': idempotencyKey },
     timeoutMs: 25_000,
   });
+  return (res.data && typeof res.data === 'object' ? res.data : res) as Record<string, unknown>;
+}
+
+export async function getXenithPayoutDetail(payoutId: string): Promise<Record<string, unknown>> {
+  const res = await xenithRequest<{ data?: Record<string, unknown> } & Record<string, unknown>>(
+    `/v1/payouts/${encodeURIComponent(payoutId)}`,
+    { method: 'GET', kind: 'read', timeoutMs: 12_000 },
+  );
+  return (res.data && typeof res.data === 'object' ? res.data : res) as Record<string, unknown>;
 }

@@ -89,7 +89,7 @@ export function MarketPartnerDialog({
             <div>
               <Megaphone size={16} weight="fill"/>
               <div>
-                <strong>{id?'Auto-Post Sosial Media (Akses Awal / Tester)':'Social Auto-Post Access (Early-Access / Tester)'}</strong>
+                <strong>{id?'Publikasi Sosial Media (Akses Awal / Tester)':'Social Publish Access (Early-Access / Tester)'}</strong>
                 <span>{id?'Publikasikan listing langsung ke Instagram, Facebook, dan Threads.':'Cross-post listings directly to Instagram, Facebook, and Threads.'}</span>
               </div>
             </div>
@@ -108,7 +108,7 @@ export function MarketPartnerDialog({
               <Megaphone size={16} weight="fill"/>
               <div>
                 <strong>{id?'Akun Profesional IG / FB Page':'Professional IG / FB Page'}</strong>
-                <span>{id?'Auto-post Instagram & Threads membutuhkan akun IG Profesional (Kreator/Bisnis) yang terhubung ke Facebook Page.':'Instagram & Threads auto-post requires an IG Professional (Creator/Business) account linked to a Facebook Page.'}</span>
+                <span>{id?'Publikasi ke Instagram & Threads membutuhkan akun IG Profesional (Kreator/Bisnis) yang terhubung ke Facebook Page.':'Publishing to Instagram & Threads requires an IG Professional (Creator/Business) account linked to a Facebook Page.'}</span>
               </div>
             </div>
             <div>
@@ -135,9 +135,9 @@ export function MarketPartnerDialog({
               <Select value={requestType} onValueChange={v=>setRequestType(v as typeof requestType)}>
                 <SelectTrigger className="market-product-select-trigger"><SelectValue/></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="BOTH">{id?'Partner & Konsinyasi + Akses Awal Auto-Post Sosial':'Partner & Consignment + Social Auto-Post Early Access'}</SelectItem>
+                  <SelectItem value="BOTH">{id?'Partner & Konsinyasi + Akses Awal Publikasi Sosial':'Partner & Consignment + Social Publish Early Access'}</SelectItem>
                   <SelectItem value="PARTNER_CONSIGN">{id?'Partner & Konsinyasi saja':'Partner & Consignment only'}</SelectItem>
-                  <SelectItem value="SOCIAL_TESTER">{id?'Akses Awal Auto-Post Sosial saja':'Social Auto-Post Early Access only'}</SelectItem>
+                  <SelectItem value="SOCIAL_TESTER">{id?'Akses Awal Publikasi Sosial saja':'Social Publish Early Access only'}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

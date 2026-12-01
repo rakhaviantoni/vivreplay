@@ -1,7 +1,15 @@
 import {Buffer} from 'node:buffer';
 import {HttpError} from './store';
 
-export type BankDetails={bankName:string;accountHolder:string;accountNumber:string};
+export type BankDetails={
+  bankName:string;
+  bankCode?:string;
+  payoutMethod?:'BANK_TRANSFER'|'EWALLET';
+  accountHolder:string;
+  accountNumber:string;
+  verified?:boolean;
+  inquiryId?:string|null;
+};
 async function encryptionKey(){
   const secret=process.env.PAYOUT_ACCOUNT_ENCRYPTION_KEY;
   if(!secret)throw new HttpError(503,'Bank account settings are temporarily unavailable.');

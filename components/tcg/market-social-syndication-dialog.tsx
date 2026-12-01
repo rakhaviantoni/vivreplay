@@ -684,12 +684,12 @@ export function MarketSocialSyndicationDialog({
                 <span>
                   {publishQuota.tier === 'pro'
                     ? t(
-                        `${publishQuota.remainingThisWeek} of ${publishQuota.weeklyLimit} weekly Pro Monthly auto-posts left.`,
-                        `Tersisa ${publishQuota.remainingThisWeek} dari ${publishQuota.weeklyLimit} auto-post mingguan Pro Bulanan.`
+                        `${publishQuota.remainingThisWeek} of ${publishQuota.weeklyLimit} weekly Pro Monthly social posts left.`,
+                        `Tersisa ${publishQuota.remainingThisWeek} dari ${publishQuota.weeklyLimit} publikasi sosial mingguan Pro Bulanan.`
                       )
                     : t(
-                        `${publishQuota.remainingThisWeek} of ${publishQuota.weeklyLimit ?? 5} weekly Free auto-posts left.`,
-                        `Tersisa ${publishQuota.remainingThisWeek} dari ${publishQuota.weeklyLimit ?? 5} auto-post mingguan Gratis.`
+                        `${publishQuota.remainingThisWeek} of ${publishQuota.weeklyLimit ?? 5} weekly Free social posts left.`,
+                        `Tersisa ${publishQuota.remainingThisWeek} dari ${publishQuota.weeklyLimit ?? 5} publikasi sosial mingguan Gratis.`
                       )}
                 </span>
                 <a

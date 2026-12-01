@@ -307,8 +307,8 @@ export function ProfileSocialsPanel({
             <h2>{t('Connected Social Accounts', 'Akun Media Sosial Terhubung')}</h2>
             <p>
               {t(
-                'Verified social handles appear on your public storefront and Market listings, and can receive listing auto-posts.',
-                'Akun terverifikasi tampil di etalase publik dan listing Market Anda, serta dapat menerima auto-post listing.'
+                'Verified social handles appear on your public storefront and Market listings, and can receive direct social posts.',
+                'Akun terverifikasi tampil di etalase publik dan listing Market Anda, serta dapat menerima publikasi listing langsung.'
               )}
             </p>
           </div>
@@ -389,12 +389,12 @@ export function ProfileSocialsPanel({
           <div>
             <h2>
               <Sparkle size={16} weight="fill" />
-              {t('Social Auto-Post (Early-Access / Tester)', 'Auto-Post Media Sosial (Akses Awal / Tester)')}
+              {t('Social Publish (Early-Access / Tester)', 'Publikasi Media Sosial (Akses Awal / Tester)')}
             </h2>
             <p>
               {t(
                 'Auto-publishing is currently open to invited tester accounts while platform review is completed. Submit your social handle below so we can add your account to the tester list.',
-                'Fitur auto-post saat ini tersedia untuk akun tester sambil menunggu peninjauan platform selesai. Kirim username media sosial Anda agar dapat kami tambahkan ke daftar tester.'
+                'Fitur publikasi sosial saat ini tersedia untuk akun tester sambil menunggu peninjauan platform selesai. Kirim username media sosial Anda agar dapat kami tambahkan ke daftar tester.'
               )}
             </p>
           </div>
@@ -519,14 +519,14 @@ export function ProfileSocialsPanel({
                 <span className={`profile-tester-status ${quota.tier === 'pro' ? 'is-approved' : 'is-pending'}`}>
                   {quota.tier === 'pro'
                     ? quota.weeklyLimit === null
-                      ? t('Market Pro Annual: Unlimited auto-posts & scheduling', 'Market Pro Tahunan: Auto-post & jadwal tanpa batas')
+                      ? t('Market Pro Annual: Unlimited social posts & scheduling', 'Market Pro Tahunan: Publikasi sosial & jadwal tanpa batas')
                       : t(
-                          `Market Pro Monthly: ${quota.remainingThisWeek ?? 0} of ${quota.weeklyLimit} auto-posts remaining this week`,
-                          `Market Pro Bulanan: ${quota.remainingThisWeek ?? 0} dari ${quota.weeklyLimit} auto-post tersisa minggu ini`
+                          `Market Pro Monthly: ${quota.remainingThisWeek ?? 0} of ${quota.weeklyLimit} social posts remaining this week`,
+                          `Market Pro Bulanan: ${quota.remainingThisWeek ?? 0} dari ${quota.weeklyLimit} publikasi sosial tersisa minggu ini`
                         )
                     : t(
-                        `Free plan: ${quota.remainingThisWeek ?? 0} of ${quota.weeklyLimit ?? 5} auto-posts remaining this week`,
-                        `Paket Gratis: ${quota.remainingThisWeek ?? 0} dari ${quota.weeklyLimit ?? 5} auto-post tersisa minggu ini`
+                        `Free plan: ${quota.remainingThisWeek ?? 0} of ${quota.weeklyLimit ?? 5} social posts remaining this week`,
+                        `Paket Gratis: ${quota.remainingThisWeek ?? 0} dari ${quota.weeklyLimit ?? 5} publikasi sosial tersisa minggu ini`
                       )}
                 </span>
                 {quota.tier === 'free' && (

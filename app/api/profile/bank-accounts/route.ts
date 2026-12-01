@@ -2,7 +2,17 @@ import {z} from 'zod';
 import {db,errorResponse,guard,HttpError,user} from '@/lib/server/store';
 import {decryptBankDetails,encryptBankDetails} from '@/lib/server/payout-accounts';
 
-const schema=z.object({id:z.string().uuid().optional(),bankName:z.string().trim().min(2).max(80),accountHolder:z.string().trim().min(2).max(120),accountNumber:z.string().trim().regex(/^\d{6,34}$/).optional(),makeDefault:z.boolean().default(false)});
+const schema=z.object({
+  id:z.string().uuid().optional(),
+  bankName:z.string().trim().min(2).max(80),
+  bankCode:z.string().trim().min(2).max(40).optional(),
+  payoutMethod:z.enum(['BANK_TRANSFER','EWALLET']).optional(),
+  accountHolder:z.string().trim().min(2).max(120),
+  accountNumber:z.string().trim().regex(/^\d{6,34}$/).optional(),
+  verified:z.boolean().optional(),
+  inquiryId:z.string().trim().max(120).optional(),
+  makeDefault:z.boolean().default(false),
+});
 type Stored={id:string;encryptedDetails:string;isDefault:number};
 export async function GET(){
   try{
@@ -10,7 +20,16 @@ export async function GET(){
     const {results}=await db().prepare('SELECT id,encrypted_details AS encryptedDetails,is_default AS isDefault FROM seller_payout_accounts WHERE owner_id=? ORDER BY is_default DESC,created_at,id').bind(profile.id).all<Stored>();
     const accounts=await Promise.all(results.map(async row=>{
       const details=await decryptBankDetails(row.encryptedDetails,profile.id,row.id);
-      return {id:row.id,bankName:details.bankName,accountHolder:details.accountHolder,lastFour:details.accountNumber.slice(-4),isDefault:row.isDefault===1};
+      return {
+        id:row.id,
+        bankName:details.bankName,
+        bankCode:details.bankCode??null,
+        payoutMethod:details.payoutMethod??null,
+        accountHolder:details.accountHolder,
+        lastFour:details.accountNumber.slice(-4),
+        verified:Boolean(details.verified),
+        isDefault:row.isDefault===1,
+      };
     }));
     return Response.json({accounts},{headers:{'Cache-Control':'private, no-store'}});
   }catch(error){return errorResponse(error)}
@@ -24,7 +43,18 @@ export async function POST(request:Request){
     const accountNumber=input.accountNumber??previous?.accountNumber;
     if(!accountNumber)throw new HttpError(400,'Enter your bank account number.');
     const id=stored?.id??crypto.randomUUID();
-    const encrypted=await encryptBankDetails({bankName:input.bankName,accountHolder:input.accountHolder,accountNumber},profile.id,id);
+    const sameNumber=!input.accountNumber||input.accountNumber===previous?.accountNumber;
+    const sameBank=!input.bankCode||input.bankCode===previous?.bankCode;
+    const verified=input.verified!==undefined?input.verified:sameNumber&&sameBank?Boolean(previous?.verified):false;
+    const encrypted=await encryptBankDetails({
+      bankName:input.bankName,
+      ...(input.bankCode?{bankCode:input.bankCode.toUpperCase()}:previous?.bankCode&&sameBank?{bankCode:previous.bankCode}:{}),
+      ...(input.payoutMethod?{payoutMethod:input.payoutMethod}:previous?.payoutMethod&&sameBank?{payoutMethod:previous.payoutMethod}:{}),
+      accountHolder:input.accountHolder,
+      accountNumber,
+      verified,
+      ...(input.inquiryId?{inquiryId:input.inquiryId}:verified&&previous?.inquiryId?{inquiryId:previous.inquiryId}:{}),
+    },profile.id,id);
     const count=await database.prepare('SELECT COUNT(*) AS total FROM seller_payout_accounts WHERE owner_id=?').bind(profile.id).first<{total:number}>();
     if(!stored&&(count?.total??0)>=5)throw new HttpError(400,'You can save up to five bank accounts.');
     const save=stored

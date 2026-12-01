@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'Scheduled social drops are a Market Pro feature. Upgrade to Market Pro for scheduled and unlimited auto-posts.',
+            'Scheduled social drops are a Market Pro feature. Upgrade to Market Pro for scheduled and unlimited social posts.',
         },
         { status: 403 }
       );
@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error: quota.tier === 'pro'
-            ? `You have reached the Pro Monthly limit of ${quota.weeklyLimit} social auto-posts per week. Upgrade to Pro Annual for unlimited auto-posts.`
+            ? `You have reached the Pro Monthly limit of ${quota.weeklyLimit} social posts per week. Upgrade to Pro Annual for unlimited social posts.`
             : `You have reached the Free limit of ${quota.weeklyLimit} social auto-posts per week. Upgrade to Market Pro for more auto-posts.`,
         },
         { status: 403 }
