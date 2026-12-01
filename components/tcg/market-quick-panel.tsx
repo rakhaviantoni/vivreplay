@@ -238,7 +238,7 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
     return()=>{active=false};
   },[profile.id,profile.display_name,profile.phone,fetchShippingOrigin,applyShippingOrigin]);
   useEffect(()=>{
-    if(!confirmingPro)return;
+    if(!confirmingPro&&!pendingTopupAmount)return;
     let active=true;
     setProPaymentLoading(true);
     api<typeof proPlan>('/api/checkout/pro').then(result=>{
@@ -249,7 +249,7 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
       if(preferred)setProPayment(current=>options.some(option=>option.method===current.method&&option.channel===current.channel&&option.available!==false)?current:{method:preferred.method,channel:preferred.channel});
     }).catch(()=>{if(active)setProPlan(current=>current?{...current,paymentChannels:[],paymentChannelStatus:'provider_unavailable'}:current)}).finally(()=>{if(active)setProPaymentLoading(false)});
     return()=>{active=false};
-  },[confirmingPro]);
+  },[confirmingPro,pendingTopupAmount]);
   useEffect(()=>{let active=true;api<MarketActivityProgress>('/api/market/progress').then(value=>{if(active)setActivityProgress(value)}).catch(()=>{if(active)setActivityProgress(null)});return()=>{active=false}},[profile.id]);
   useEffect(()=>{let active=true;setAddressRegionLoading(current=>({...current,provinces:true}));void loadQuickRegions('provinces').then(items=>{if(active)setAddressProvinces(items)}).finally(()=>{if(active)setAddressRegionLoading(current=>({...current,provinces:false}))});return()=>{active=false}},[]);
   useEffect(()=>{if(!addressDraft.province){setAddressCities([]);setAddressRegionLoading(current=>({...current,cities:false}));return}let active=true;setAddressRegionLoading(current=>({...current,cities:true}));const parent=addressProvinces.find(item=>normalizeQuickRegion(item.name)===normalizeQuickRegion(addressDraft.province));void loadQuickRegions('regencies',parent?.id,{province:addressDraft.province}).then(items=>{if(active)setAddressCities(items)}).finally(()=>{if(active)setAddressRegionLoading(current=>({...current,cities:false}))});return()=>{active=false}},[addressDraft.province,addressProvinces]);
@@ -303,8 +303,8 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
     {tab==='account'&&<form className="market-quick-profile-form" onSubmit={submit}>
       <label>{t('Display name','Nama tampilan')}<input required minLength={2} maxLength={50} value={displayName} onChange={event=>setDisplayName(event.target.value)}/></label>
       <PhoneInput label={t('Phone number','Nomor telepon')} value={phone} onChange={setPhone} locale={locale}/>
-      <label>{t('Language','Bahasa')}<select value={preferredLocale} onChange={event=>setPreferredLocale(event.target.value)}><option value="en">English</option><option value="id">Bahasa Indonesia</option></select></label>
-      <label>{t('Currency','Mata uang')}<select value={currency} onChange={event=>setCurrency(event.target.value)}><option value="IDR">IDR</option><option value="USD">USD</option><option value="JPY">JPY</option></select></label>
+      <label>{t('Language','Bahasa')}<Select value={preferredLocale} onValueChange={setPreferredLocale}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="en">English</SelectItem><SelectItem value="id">Bahasa Indonesia</SelectItem></SelectContent></Select></label>
+      <label>{t('Currency','Mata uang')}<Select value={currency} onValueChange={setCurrency}><SelectTrigger><SelectValue/></SelectTrigger><SelectContent><SelectItem value="IDR">IDR</SelectItem><SelectItem value="USD">USD</SelectItem><SelectItem value="JPY">JPY</SelectItem></SelectContent></Select></label>
       <button className="button primary" type="submit" disabled={saving}><User size={16}/>{saving?t('Saving…','Menyimpan…'):t('Save changes','Simpan perubahan')}</button>
     </form>}
     {tab==='account'&&activityProgress&&<section className="market-activity-progress-card" aria-label={t('Market progress','Progres Market')}>
