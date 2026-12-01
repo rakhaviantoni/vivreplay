@@ -466,12 +466,25 @@ export async function getXenithMerchantBalance(): Promise<{
     pendingBalance?: string | number;
     totalBalance?: string | number;
   };
-  const res = await xenithRequest<{ data?: BalanceItem[] }>('/v1/balances', {
-    method: 'GET',
-    kind: 'read',
-    timeoutMs: 12_000,
-  });
-  const list = Array.isArray(res.data) ? res.data : [];
+  let res: { data?: BalanceItem[] | BalanceItem } & BalanceItem;
+  try {
+    res = await xenithRequest<{ data?: BalanceItem[] | BalanceItem } & BalanceItem>('/v1/balances?currency=IDR', {
+      method: 'GET',
+      kind: 'read',
+      timeoutMs: 12_000,
+    });
+  } catch (error) {
+    if (error instanceof XenithApiError && (error.status === 400 || error.status === 404)) {
+      res = await xenithRequest<{ data?: BalanceItem[] | BalanceItem } & BalanceItem>('/v1/balances', {
+        method: 'GET',
+        kind: 'read',
+        timeoutMs: 12_000,
+      });
+    } else {
+      throw error;
+    }
+  }
+  const list = Array.isArray(res.data) ? res.data : res.data && typeof res.data === 'object' ? [res.data] : [res];
   const idr = list.find((item) => String(item.currency ?? '').toUpperCase() === 'IDR') ?? list[0];
   const available = Number(idr?.availableBalance ?? 0);
   const pending = Number(idr?.pendingBalance ?? 0);

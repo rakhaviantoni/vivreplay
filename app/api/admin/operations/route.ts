@@ -40,7 +40,11 @@ export async function GET(){
         if(!previous||Date.now()-Date.parse(`${previous.recordedAt.replace(' ','T')}Z`)>4*60*60*1000){
           await database.prepare(`INSERT INTO provider_balance_snapshots(id,provider,balance,currency,mode) VALUES(?, 'xenith', ?, 'IDR', ?)`).bind(crypto.randomUUID(),balance.merchantBalance,balance.mode).run();
         }
-      }catch{balanceError='Balance check failed. The last saved reading is shown below.';}
+      }catch(error){
+        const detail=error instanceof Error?error.message:'';
+        console.error('xenith_balance_check_failed',{detail});
+        balanceError=detail?`Balance check failed: ${detail}`:'Balance check failed. The last saved reading is shown below.';
+      }
     }else balanceError='Xenithpay credentials are not configured.';
     const lastBalance=balance??(balanceHistory.results.length?{merchantBalance:balanceHistory.results.at(-1)!.balance,memberBalance:0,mode:balanceHistory.results.at(-1)!.mode,checkedAt:balanceHistory.results.at(-1)!.recordedAt}:null);
     const days=new Map<string,{day:string;shipments:number;reportedCost:number}>();

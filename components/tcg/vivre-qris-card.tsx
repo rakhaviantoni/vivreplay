@@ -423,5 +423,5 @@ export function VivrePaymentCountdown({deadline,locale='EN'}:{deadline?:string|n
   const secondsLeft=Math.max(0,Math.floor((targetMs-now)/1000));
   const label=secondsLeft>=86400?`${Math.floor(secondsLeft/86400)}d ${String(Math.floor(secondsLeft%86400/3600)).padStart(2,'0')}:${String(Math.floor(secondsLeft%3600/60)).padStart(2,'0')}:${String(secondsLeft%60).padStart(2,'0')}`:secondsLeft>=3600?`${String(Math.floor(secondsLeft/3600)).padStart(2,'0')}:${String(Math.floor(secondsLeft%3600/60)).padStart(2,'0')}:${String(secondsLeft%60).padStart(2,'0')}`:`${String(Math.floor(secondsLeft/60)).padStart(2,'0')}:${String(secondsLeft%60).padStart(2,'0')}`;
   const title=locale==='ID'?'Sisa waktu':'Time left';
-  return <span className={`checkout-payment-countdown${secondsLeft<300?' is-urgent':''}`} aria-label={`${title}: ${label}`}><Clock size={14}/><span>{title}</span><strong>{label}</strong></span>;
+  return <time className={`checkout-payment-countdown${secondsLeft<300?' is-urgent':''}`} aria-label={`${title}: ${label}`}><Clock size={14}/><span>{title}</span><strong>{label}</strong></time>;
 }
