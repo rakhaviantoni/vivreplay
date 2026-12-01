@@ -1,9 +1,9 @@
 'use client';
 
-import {useCallback,useState} from 'react';
+import {useCallback,useEffect,useState} from 'react';
 import LocalizedAnchor from '@/components/ui/localized-link';
 import {formatMoney} from '@/packages/domain';
-import {DownloadSimpleIcon as Download,ArrowSquareOutIcon as ExternalLink,SpinnerGapIcon as Spinner} from '@phosphor-icons/react';
+import {ClockIcon as Clock,DownloadSimpleIcon as Download,ArrowSquareOutIcon as ExternalLink,SpinnerGapIcon as Spinner} from '@phosphor-icons/react';
 
 function QrisLogo({height=22}:{height?:number}){
   const width=Math.round(height*3.4);
@@ -407,4 +407,21 @@ export function VivrePaymentDetailsSkeleton({label}:{label:string}){
       <span className="checkout-payment-skeleton-caption">{label}</span>
     </div>
   );
+}
+
+export function VivrePaymentCountdown({deadline,locale='EN'}:{deadline?:string|null;locale?:'EN'|'ID'}){
+  const [now,setNow]=useState(()=>Date.now());
+  useEffect(()=>{
+    if(!deadline)return;
+    setNow(Date.now());
+    const timer=window.setInterval(()=>setNow(Date.now()),1000);
+    return()=>window.clearInterval(timer);
+  },[deadline]);
+  if(!deadline)return null;
+  const targetMs=new Date(deadline.includes('T')?deadline:`${deadline.replace(' ','T')}Z`).getTime();
+  if(!Number.isFinite(targetMs))return null;
+  const secondsLeft=Math.max(0,Math.floor((targetMs-now)/1000));
+  const label=secondsLeft>=86400?`${Math.floor(secondsLeft/86400)}d ${String(Math.floor(secondsLeft%86400/3600)).padStart(2,'0')}:${String(Math.floor(secondsLeft%3600/60)).padStart(2,'0')}:${String(secondsLeft%60).padStart(2,'0')}`:secondsLeft>=3600?`${String(Math.floor(secondsLeft/3600)).padStart(2,'0')}:${String(Math.floor(secondsLeft%3600/60)).padStart(2,'0')}:${String(secondsLeft%60).padStart(2,'0')}`:`${String(Math.floor(secondsLeft/60)).padStart(2,'0')}:${String(secondsLeft%60).padStart(2,'0')}`;
+  const title=locale==='ID'?'Sisa waktu':'Time left';
+  return <span className={`checkout-payment-countdown${secondsLeft<300?' is-urgent':''}`} aria-label={`${title}: ${label}`}><Clock size={14}/><span>{title}</span><strong>{label}</strong></span>;
 }

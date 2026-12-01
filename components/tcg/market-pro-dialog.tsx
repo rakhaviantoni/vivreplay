@@ -11,7 +11,7 @@ import {MarketPaymentMethodPicker,defaultPaymentOptions,estimatePaymentFee,prefe
 import {MarketIntroOfferProgress} from '@/components/tcg/market-intro-offer-progress';
 import {MarketMembershipComparison} from '@/components/tcg/market-membership-comparison';
 import {PaymentSupportActions} from '@/components/tcg/payment-support-actions';
-import {VivreQrisCard,VivrePaymentDetailsSkeleton} from '@/components/tcg/vivre-qris-card';
+import {VivreQrisCard,VivrePaymentDetailsSkeleton,VivrePaymentCountdown} from '@/components/tcg/vivre-qris-card';
 
 type PlanPreview={
   available:boolean;
@@ -53,7 +53,7 @@ type PlanPreview={
 };
 
 type ProHistoryOrder={id:string;status:string;amount:number;currency:string;createdAt:string;paidAt:string|null;billingPeriod:'monthly'|'yearly';paymentMethod:string|null;paymentChannel:string|null;paymentName:string|null;paymentCreated:boolean;paymentCreating:boolean;expiresAt:string|null;selectedMethod:string|null;selectedChannel:string|null};
-type ProPaymentView={id:string;status:string;paymentMethod:string|null;paymentName:string|null;paymentNo:string|null;paymentInstructionsUrl:string|null;paymentQrImage:string|null;checkoutUrl:string|null;paymentFee:number|null;paymentTotal:number;amount:number;currency:string;paymentNeedsHelp:boolean};
+type ProPaymentView={id:string;status:string;paymentMethod:string|null;paymentName:string|null;paymentNo:string|null;paymentInstructionsUrl:string|null;paymentQrImage:string|null;checkoutUrl:string|null;paymentFee:number|null;paymentTotal:number;amount:number;currency:string;paymentNeedsHelp:boolean;paymentExpiresAt?:string|null;expiresAt?:string|null};
 
 export function MarketProDialog({locale,member=false,profile=null,accountLoading=false}:{locale:'EN'|'ID';member?:boolean;profile?:Record<string,unknown>|null;accountLoading?:boolean}){
   const router=useRouter();
@@ -259,7 +259,7 @@ export function MarketProDialog({locale,member=false,profile=null,accountLoading
         </section>}
         {paymentViewLoading&&<VivrePaymentDetailsSkeleton label={t('Loading payment details…','Memuat detail pembayaran…')}/>}
         {paymentView&&!paymentViewLoading&&<section className="market-pro-payment-view" aria-label={t('Payment details','Detail pembayaran')}>
-          <div className="market-pro-payment-view-heading"><span><Check size={16}/></span><div><strong>{t('Payment details','Detail pembayaran')}</strong><small>{paymentInstrumentLabel(paymentView.paymentMethod,paymentView.paymentName,locale)}</small></div></div>
+          <div className="market-pro-payment-view-heading"><span><Check size={16}/></span><div><strong>{t('Payment details','Detail pembayaran')}</strong><small>{paymentInstrumentLabel(paymentView.paymentMethod,paymentView.paymentName,locale)}</small></div><VivrePaymentCountdown deadline={paymentView.paymentExpiresAt??paymentView.expiresAt} locale={locale}/></div>
           {paymentView.paymentNeedsHelp?<PaymentSupportActions locale={isId?'ID':'EN'} orderId={paymentView.id} paymentName={paymentView.paymentName}/> :paymentView.paymentQrImage?<VivreQrisCard compact orderId={paymentView.id} qrImageUrl={paymentView.paymentQrImage} amount={paymentView.paymentTotal??paymentView.amount} currency={paymentView.currency||'IDR'} locale={locale}/>:paymentView.paymentNo?<div className="market-pro-payment-number"><span><small>{paymentView.paymentName??t('Payment number','Nomor pembayaran')}</small><strong>{paymentView.paymentNo}</strong></span><button type="button" onClick={async()=>{await navigator.clipboard?.writeText(paymentView.paymentNo??'');setCopiedPaymentNo(true);window.setTimeout(()=>setCopiedPaymentNo(false),1600)}}>{copiedPaymentNo?<Check size={16}/>:<Copy size={16}/>}<span>{copiedPaymentNo?t('Copied','Disalin'):t('Copy','Salin')}</span></button></div>:paymentView.checkoutUrl?<>{paymentView.paymentMethod==='cc'&&<p>{t('Enter your card details on the secure payment page.','Masukkan detail kartu di halaman pembayaran yang aman.')}</p>}<a className="button primary market-pro-payment-open" href={paymentView.checkoutUrl} target="_blank" rel="noreferrer">{paymentView.paymentMethod==='cc'?t('Continue to card payment','Lanjutkan ke pembayaran kartu'):t('Continue payment','Lanjutkan pembayaran')}<ExternalLink size={15}/></a></>:<p>{t('This payment is being prepared. Refresh the order if it does not appear shortly.','Pembayaran sedang disiapkan. Muat ulang pesanan jika belum muncul.')}</p>}
           {paymentView.paymentInstructionsUrl&&<div className="market-pro-payment-actions">{paymentView.paymentInstructionsUrl&&<a className="button secondary market-pro-payment-instructions" href={paymentView.paymentInstructionsUrl} target="_blank" rel="noreferrer">{t('Payment instructions','Petunjuk pembayaran')}<ExternalLink size={13}/></a>}</div>}
           {paymentView.paymentMethod!=='qris'&&Number(paymentView.paymentFee)>0&&<div className="market-pro-payment-fee"><span>{t('Payment fee','Biaya pembayaran')}</span><strong>{formatMoney(paymentView.paymentFee??0,paymentView.currency||'IDR')}</strong></div>}<div className="market-pro-payment-total"><span>{t('Total to pay','Total pembayaran')}</span><strong>{formatMoney(paymentView.paymentTotal??paymentView.amount,paymentView.currency||'IDR')}</strong></div>
