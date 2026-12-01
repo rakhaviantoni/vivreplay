@@ -89,6 +89,8 @@ export function ListingsTab({language,timeZone='Asia/Jakarta',gameSlug='one-piec
       refreshSequence.current++;
       setListings(current=>current.map(item=>item.id===listing.id?{...item,status:data.status!,expiresAt:data.expiresAt??item.expiresAt}:item));
       void Promise.resolve(onListingChanged?.()).catch(()=>undefined);
+      window.dispatchEvent(new Event('vivreplay:market-data-updated'));
+      try{window.localStorage.setItem('vivreplay:market-data-updated',`${listing.id}:${data.status}:${Date.now()}`)}catch{}
       toast.success(action==='pause'?(id?`“${listing.title}” dijeda`:`“${listing.title}” paused`):action==='resume'?(id?`“${listing.title}” aktif kembali`:`“${listing.title}” is active again`):action==='close'?(id?`“${listing.title}” ditutup`:`“${listing.title}” closed`):(id?`“${listing.title}” diperpanjang ${data.durationDays??''} hari`:`“${listing.title}” renewed for ${data.durationDays??''} days`));
       if(action==='pause'||action==='resume'){try{navigator.vibrate?.(10)}catch{}}
     }catch(error){const message=error instanceof Error?error.message:'Listing could not be updated.';setLoadError(message);toast.error(message);}
