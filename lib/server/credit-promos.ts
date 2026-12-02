@@ -134,6 +134,7 @@ async function checkPromoEligibility(
   promo: CreditPromoRecord,
   profileId: string,
   amount: number,
+  scope: 'topup' | 'checkout' = 'topup',
 ): Promise<{ ok: true; bonusAmount: number } | { ok: false; reason: string }> {
   if (!promo.active) return { ok: false, reason: 'This promo code is no longer active.' };
   const nowMs = Date.now();
@@ -144,7 +145,7 @@ async function checkPromoEligibility(
     return { ok: false, reason: 'This promo has expired.' };
   }
   if (promo.partnerProfileId && promo.partnerProfileId === profileId) {
-    return { ok: false, reason: 'You cannot use your own partner referral code.' };
+    return { ok: false, reason: 'You cannot use your own referral code.' };
   }
   if (promo.maxTotalUses !== null && promo.totalUses >= promo.maxTotalUses) {
     return { ok: false, reason: 'This promo code has reached its usage limit.' };
@@ -152,12 +153,12 @@ async function checkPromoEligibility(
   if (amount < promo.minAmount) {
     return {
       ok: false,
-      reason: `Minimum top-up for ${promo.code} is Rp ${promo.minAmount.toLocaleString('id-ID')}.`,
+      reason: `Minimum ${scope === 'checkout' ? 'order' : 'top-up'} for ${promo.code} is Rp ${promo.minAmount.toLocaleString('id-ID')}.`,
     };
   }
 
   await ensureCreditSchema(db);
-  const [userUsesRow, priorTopupRow] = await Promise.all([
+  const [userUsesRow, priorTopupRow, priorOrderRow] = await Promise.all([
     db
       .prepare('SELECT COUNT(*) AS total FROM credit_promo_redemptions WHERE code = ? AND profile_id = ?')
       .bind(promo.code, profileId)
@@ -168,18 +169,29 @@ async function checkPromoEligibility(
           .bind(profileId)
           .first<{ total: number }>()
       : Promise.resolve({ total: 0 }),
+    promo.firstTopupOnly && scope === 'checkout'
+      ? db
+          .prepare("SELECT COUNT(*) AS total FROM checkout_orders WHERE buyer_id = ? AND kind = 'MARKET' AND status IN ('PROCESSING','PAID','SHIPPED','RECEIVED','COMPLETED')")
+          .bind(profileId)
+          .first<{ total: number }>()
+      : Promise.resolve({ total: 0 }),
   ]);
 
   if (Number(userUsesRow?.total ?? 0) >= promo.maxUsesPerUser) {
     return { ok: false, reason: 'You have already used this promo code.' };
   }
-  if (promo.firstTopupOnly && Number(priorTopupRow?.total ?? 0) > 0) {
-    return { ok: false, reason: 'This promo is only for your first credit top-up.' };
+  if (promo.firstTopupOnly && (Number(priorTopupRow?.total ?? 0) > 0 || Number(priorOrderRow?.total ?? 0) > 0)) {
+    return {
+      ok: false,
+      reason: scope === 'checkout'
+        ? 'This promo is only for your first order or top-up.'
+        : 'This promo is only for your first credit top-up.',
+    };
   }
 
   const bonusAmount = computePromoBonus(amount, promo);
   if (bonusAmount <= 0) {
-    return { ok: false, reason: 'No bonus applies to this amount.' };
+    return { ok: false, reason: 'No discount applies to this amount.' };
   }
   return { ok: true, bonusAmount };
 }
@@ -347,4 +359,133 @@ export async function applyTopupPromoOnFulfillment(
   }
 
   return { applied: true, code: promo.code, bonusAmount, partnerCommission };
+}
+
+export async function previewCheckoutPromo(
+  db: D1Database,
+  input: { profileId: string; subtotal: number; buyerServiceFee: number; code?: string | null },
+): Promise<PromoPreviewResult> {
+  await ensurePromoSchema(db);
+  const normalized = normalizePromoCode(input.code);
+  if (!normalized) {
+    return {
+      eligible: false,
+      code: null,
+      title: null,
+      kind: null,
+      partnerName: null,
+      bonusAmount: 0,
+      minAmount: 0,
+    };
+  }
+  const row = await db
+    .prepare('SELECT * FROM credit_promo_codes WHERE code = ?')
+    .bind(normalized)
+    .first<Record<string, unknown>>();
+  if (!row) {
+    return {
+      eligible: false,
+      code: normalized,
+      title: null,
+      kind: null,
+      partnerName: null,
+      bonusAmount: 0,
+      minAmount: 0,
+      reason: 'Promo code was not found.',
+    };
+  }
+  const promo = mapPromoRow(row);
+  const check = await checkPromoEligibility(db, promo, input.profileId, input.subtotal, 'checkout');
+  if (!check.ok) {
+    return {
+      eligible: false,
+      code: promo.code,
+      title: promo.title,
+      kind: promo.kind,
+      partnerName: promo.partnerName,
+      bonusAmount: 0,
+      minAmount: promo.minAmount,
+      reason: check.reason,
+    };
+  }
+  const discountAmount = Math.min(Math.max(0, input.buyerServiceFee), check.bonusAmount);
+  if (discountAmount <= 0) {
+    return {
+      eligible: false,
+      code: promo.code,
+      title: promo.title,
+      kind: promo.kind,
+      partnerName: promo.partnerName,
+      bonusAmount: 0,
+      minAmount: promo.minAmount,
+      reason: 'No service fee discount applies to this order.',
+    };
+  }
+  return {
+    eligible: true,
+    code: promo.code,
+    title: promo.title,
+    kind: promo.kind,
+    partnerName: promo.partnerName,
+    bonusAmount: discountAmount,
+    minAmount: promo.minAmount,
+  };
+}
+
+export async function applyCheckoutPromoOnFulfillment(
+  db: D1Database,
+  input: { orderId: string; profileId: string; subtotal: number; discountAmount: number; promoCode?: string | null },
+): Promise<{ applied: boolean; code: string | null; partnerCommission: number }> {
+  await ensurePromoSchema(db);
+  const normalized = normalizePromoCode(input.promoCode);
+  if (!normalized) return { applied: false, code: null, partnerCommission: 0 };
+
+  const existing = await db
+    .prepare('SELECT id FROM credit_promo_redemptions WHERE order_id = ?')
+    .bind(input.orderId)
+    .first<{ id: string }>();
+  if (existing) return { applied: false, code: null, partnerCommission: 0 };
+
+  const row = await db
+    .prepare('SELECT * FROM credit_promo_codes WHERE code = ?')
+    .bind(normalized)
+    .first<Record<string, unknown>>();
+  if (!row) return { applied: false, code: null, partnerCommission: 0 };
+
+  const promo = mapPromoRow(row);
+  const partnerCommission = computePartnerCommission(input.subtotal, promo);
+
+  await db
+    .prepare(
+      `INSERT INTO credit_promo_redemptions (id, code, profile_id, order_id, bonus_amount, partner_profile_id, partner_commission)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      promo.code,
+      input.profileId,
+      input.orderId,
+      Math.max(0, Math.round(input.discountAmount)),
+      promo.partnerProfileId,
+      partnerCommission,
+    )
+    .run();
+
+  await db
+    .prepare('UPDATE credit_promo_codes SET total_uses = total_uses + 1 WHERE code = ?')
+    .bind(promo.code)
+    .run();
+
+  if (promo.partnerProfileId && partnerCommission > 0) {
+    await addCredits(db, {
+      profileId: promo.partnerProfileId,
+      amount: partnerCommission,
+      currency: 'IDR',
+      kind: 'PARTNER_COMMISSION',
+      referenceId: input.orderId,
+      description: `Partner referral commission (${promo.code})`,
+    });
+  }
+
+  return { applied: true, code: promo.code, partnerCommission };
 }

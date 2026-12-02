@@ -36,6 +36,8 @@ export function AdminPromosPanel() {
   const [promos, setPromos] = useState<PromoRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [simAmount, setSimAmount] = useState(200000);
+  const [simTier, setSimTier] = useState<'free-free' | 'mixed' | 'pro-pro'>('free-free');
   const [form, setForm] = useState({
     code: '',
     title: '',
@@ -43,9 +45,9 @@ export function AdminPromosPanel() {
     partnerUsername: '',
     partnerName: '',
     minAmount: '100000',
-    bonusPercent: '5',
-    maxBonus: '10000',
-    partnerBounty: '2500',
+    bonusPercent: '3',
+    maxBonus: '5000',
+    partnerBounty: '2000',
     partnerPercent: '0',
     partnerMaxBounty: '10000',
     firstTopupOnly: true,
@@ -55,6 +57,50 @@ export function AdminPromosPanel() {
     startsAt: '',
     endsAt: '',
   });
+
+  const applyPreset = (preset: 'welcome' | 'flash' | 'partner') => {
+    if (preset === 'welcome') {
+      setForm((c) => ({
+        ...c,
+        kind: 'EVENT',
+        code: 'WELCOME3',
+        title: 'First-Time Bonus',
+        minAmount: '100000',
+        bonusPercent: '3',
+        maxBonus: '5000',
+        firstTopupOnly: true,
+        autoApply: true,
+        maxUsesPerUser: '1',
+      }));
+    } else if (preset === 'flash') {
+      setForm((c) => ({
+        ...c,
+        kind: 'EVENT',
+        code: 'FLASHSALE5',
+        title: 'Flash Sale Bonus',
+        minAmount: '150000',
+        bonusPercent: '5',
+        maxBonus: '10000',
+        firstTopupOnly: false,
+        autoApply: false,
+        maxUsesPerUser: '1',
+      }));
+    } else {
+      setForm((c) => ({
+        ...c,
+        kind: 'PARTNER',
+        code: '',
+        title: 'Community Welcome Bonus',
+        minAmount: '100000',
+        bonusPercent: '3',
+        maxBonus: '5000',
+        partnerBounty: '2000',
+        firstTopupOnly: true,
+        autoApply: false,
+        maxUsesPerUser: '1',
+      }));
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -115,20 +161,49 @@ export function AdminPromosPanel() {
     }
   };
 
+  const simMin = Number(form.minAmount) || 0;
+  const simPct = Number(form.bonusPercent) || 0;
+  const simCap = Number(form.maxBonus) || 0;
+  const simPartner = form.kind === 'PARTNER' ? Number(form.partnerBounty) || 0 : 0;
+  const simEligible = simAmount >= simMin;
+  const simRawBonus = simEligible && simPct > 0 && simCap > 0 ? Math.min(simCap, Math.floor((simAmount * simPct) / 100)) : 0;
+  const simBuyerFeePct = simTier === 'pro-pro' ? 0.75 : simTier === 'mixed' ? 1.75 : 1.75;
+  const simSellerFeePct = simTier === 'pro-pro' ? 0.75 : simTier === 'mixed' ? 0.75 : 1.75;
+  const simBuyerFee = Math.max(2000, Math.round((simAmount * simBuyerFeePct) / 100));
+  const simSellerFee = Math.max(1000, Math.round((simAmount * simSellerFeePct) / 100));
+  const simTotalFee = simBuyerFee + simSellerFee;
+  const simQrisFee = Math.round(simAmount * 0.007);
+  const simCheckoutDiscount = Math.min(simBuyerFee, simRawBonus);
+  const simCheckoutNet = simTotalFee - simQrisFee - simCheckoutDiscount - simPartner;
+  const simTopupCost = simQrisFee + simRawBonus + simPartner;
+  const simEffectiveRate = (simBuyerFeePct + simSellerFeePct) / 100;
+  const simBreakEvenGmv = simEffectiveRate > 0 ? Math.ceil(simTopupCost / simEffectiveRate) : 0;
+
   return (
-    <section className="admin-panel" style={{ marginTop: '24px' }} aria-label="Credit Promos and Partner Codes">
+    <section className="admin-panel" style={{ marginTop: '24px' }} aria-label="Promos and Partner Codes">
       <header className="admin-panel-header">
         <div>
-          <h2>Credit Promos &amp; FB Group Partner Codes</h2>
+          <h2>Promos &amp; Partner Codes</h2>
           <p>
-            Create capped top-up bonus events (First Top-Up, Black Friday, Flash Sale) and FB Group Admin partner codes
-            that credit commission to partners automatically when paid.
+            Manage top-up bonuses, checkout fee discounts, and community partner referral codes.
           </p>
         </div>
         <button type="button" className="admin-refresh" onClick={() => void load()} disabled={loading}>
           Refresh
         </button>
       </header>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
+        <button type="button" className="button secondary" onClick={() => applyPreset('welcome')}>
+          Preset: First-Time Bonus (3%)
+        </button>
+        <button type="button" className="button secondary" onClick={() => applyPreset('flash')}>
+          Preset: Flash Sale (5%)
+        </button>
+        <button type="button" className="button secondary" onClick={() => applyPreset('partner')}>
+          Preset: Community Partner
+        </button>
+      </div>
 
       <form className="market-quick-profile-form" style={{ marginTop: '14px', maxWidth: '720px' }} onSubmit={(e) => void submit(e)}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
@@ -214,12 +289,12 @@ export function AdminPromosPanel() {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
             <input type="checkbox" checked={form.firstTopupOnly} onChange={(e) => setForm({ ...form, firstTopupOnly: e.target.checked })} />
-            First top-up only
+            First order / top-up only
           </label>
           {form.kind === 'EVENT' && (
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
               <input type="checkbox" checked={form.autoApply} onChange={(e) => setForm({ ...form, autoApply: e.target.checked })} />
-              Auto-apply without code
+              Auto-apply on top-up
             </label>
           )}
           <button type="submit" className="button primary" disabled={saving}>
@@ -227,6 +302,71 @@ export function AdminPromosPanel() {
           </button>
         </div>
       </form>
+
+      <div
+        style={{
+          marginTop: '16px',
+          padding: '14px',
+          border: '1px solid var(--line)',
+          borderRadius: '10px',
+          background: 'var(--surface-raised)',
+          display: 'grid',
+          gap: '10px',
+          maxWidth: '720px',
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+          <strong>Promo Margin Simulator</strong>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+            {[100000, 200000, 500000, 1000000].map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                className={simAmount === amt ? 'button primary' : 'button secondary'}
+                style={{ padding: '4px 10px', minHeight: '28px', fontSize: '12px' }}
+                onClick={() => setSimAmount(amt)}
+              >
+                {idr(amt)}
+              </button>
+            ))}
+            <select
+              value={simTier}
+              onChange={(e) => setSimTier(e.target.value as 'free-free' | 'mixed' | 'pro-pro')}
+              style={{ minHeight: '28px', fontSize: '12px', padding: '2px 8px', borderRadius: '6px', border: '1px solid var(--line)', background: 'var(--surface)', color: 'var(--ink)' }}
+            >
+              <option value="free-free">Free + Free (3.5%)</option>
+              <option value="mixed">Free + Pro (2.5%)</option>
+              <option value="pro-pro">Pro + Pro (1.5%)</option>
+            </select>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', fontSize: '13px' }}>
+          <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--line)', background: 'var(--surface)' }}>
+            <strong>Direct Checkout (QRIS 0.7%)</strong>
+            <div style={{ display: 'grid', gap: '3px', marginTop: '6px', opacity: 0.9 }}>
+              <span>Platform fees: {idr(simTotalFee)}</span>
+              <span>QRIS fee (0.7%): −{idr(simQrisFee)}</span>
+              <span>Buyer fee discount: −{idr(simCheckoutDiscount)}</span>
+              {simPartner > 0 && <span>Partner commission: −{idr(simPartner)}</span>}
+              <strong style={{ color: simCheckoutNet >= 0 ? '#24724b' : '#b42318', marginTop: '4px' }}>
+                Order 1 Net: {simCheckoutNet >= 0 ? `+${idr(simCheckoutNet)}` : idr(simCheckoutNet)}
+              </strong>
+            </div>
+          </div>
+          <div style={{ padding: '10px', borderRadius: '8px', border: '1px solid var(--line)', background: 'var(--surface)' }}>
+            <strong>Credits Top-Up (QRIS 0.7%)</strong>
+            <div style={{ display: 'grid', gap: '3px', marginTop: '6px', opacity: 0.9 }}>
+              <span>QRIS fee (0.7%): −{idr(simQrisFee)}</span>
+              <span>Bonus credits: −{idr(simRawBonus)}</span>
+              {simPartner > 0 && <span>Partner commission: −{idr(simPartner)}</span>}
+              <span>Total promo cost: {idr(simTopupCost)}</span>
+              <strong style={{ marginTop: '4px' }}>
+                Break-even GMV: {idr(simBreakEvenGmv)}
+              </strong>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div style={{ marginTop: '18px', display: 'grid', gap: '10px' }}>
         {promos.map((p) => (

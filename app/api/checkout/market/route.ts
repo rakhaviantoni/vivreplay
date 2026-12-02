@@ -10,6 +10,7 @@ import {shippingRateOptions} from '@/lib/server/shipping-quote-cache';
 import {fetchMarketPolicies,MARKET_BUYER_FEE_CAP,calculateBuyerServiceFee,calculateSellerServiceFee,getMarketBuyerFeeCap,MARKET_PRO_SHIPPING_VOUCHERS_PER_MONTH,MARKET_PRO_SHIPPING_VOUCHERS_PER_YEAR,MARKET_PRO_SHIPPING_VOUCHER_SHARE,MARKET_PRO_SHIPPING_VOUCHER_CAP} from '@/lib/market/policy';
 import {syncSocialListingStage} from '@/lib/server/postforme';
 import {getCreditWallet,spendCredits} from '@/lib/server/credits';
+import {previewCheckoutPromo} from '@/lib/server/credit-promos';
 import {fulfillCheckoutOrder} from '@/lib/server/checkout-orders';
 
 const checkoutItem=z.object({printingId:z.string().min(1),quantity:z.number().int().positive().max(99),sealedProductId:z.string().optional(),parcel:z.object({weight:z.number().int().positive(),length:z.number().int().positive(),width:z.number().int().positive(),height:z.number().int().positive()}).optional()});
@@ -21,7 +22,7 @@ const intlRecipientSchema=z.object({
   postalCode:z.string().trim().min(2).max(20),
   phone:z.string().trim().min(5).max(30),
 });
-const schema=z.object({listingId:z.string().min(1),offerId:z.string().min(1).optional(),items:z.array(checkoutItem.extend({listingId:z.string().optional()})).min(1).max(600),lines:z.array(z.object({listingId:z.string().min(1),items:z.array(checkoutItem).min(1).max(60)})).max(10).optional(),shippingMode:z.enum(['DOMESTIC_BITESHIP','INTERNATIONAL_FLAT']).default('DOMESTIC_BITESHIP'),intlRecipient:intlRecipientSchema.optional(),courierName:z.string().min(1).optional(),courierServiceName:z.string().min(1).optional(),courierCode:z.string().min(1).optional(),courierServiceCode:z.string().min(1).optional(),courierType:z.string().min(1).optional(),shippingFee:z.number().int().nonnegative().optional(),shippingInsurance:z.boolean().default(false),useShippingVoucher:z.boolean().default(true),payWithCredits:z.boolean().optional(),applyCredits:z.boolean().optional(),paymentMethod:z.enum(['va','cstore','qris','cc','paylater','ewallet']).default('qris'),paymentChannel:z.string().regex(/^[A-Za-z0-9._-]{2,32}$/).default('QRIS')});
+const schema=z.object({listingId:z.string().min(1),offerId:z.string().min(1).optional(),items:z.array(checkoutItem.extend({listingId:z.string().optional()})).min(1).max(600),lines:z.array(z.object({listingId:z.string().min(1),items:z.array(checkoutItem).min(1).max(60)})).max(10).optional(),shippingMode:z.enum(['DOMESTIC_BITESHIP','INTERNATIONAL_FLAT']).default('DOMESTIC_BITESHIP'),intlRecipient:intlRecipientSchema.optional(),courierName:z.string().min(1).optional(),courierServiceName:z.string().min(1).optional(),courierCode:z.string().min(1).optional(),courierServiceCode:z.string().min(1).optional(),courierType:z.string().min(1).optional(),shippingFee:z.number().int().nonnegative().optional(),shippingInsurance:z.boolean().default(false),useShippingVoucher:z.boolean().default(true),payWithCredits:z.boolean().optional(),applyCredits:z.boolean().optional(),promoCode:z.string().trim().max(32).optional(),paymentMethod:z.enum(['va','cstore','qris','cc','paylater','ewallet']).default('qris'),paymentChannel:z.string().regex(/^[A-Za-z0-9._-]{2,32}$/).default('QRIS')});
 type BundleEntry={instanceId?:string;printingId:string;sealedProductId?:string;parcel?:{weight:number;length:number;width:number;height:number};photoIds?:string[];notes?:string;quantity:number;condition?:string;unitAmount:number;listingId?:string;productType?:string;generalProduct?:{category:string;brand?:string;model?:string}};
 type AcceptedOffer={id:string;actorId:string;buyerId:string;initialActorId:string;listingOwnerId:string;listingType:string;sealedProductId:string|null;listingId:string;status:string;amount:number;items:string};
 
@@ -292,7 +293,15 @@ export async function POST(request:Request){
       :await database.prepare(`SELECT COUNT(*) AS total FROM checkout_orders WHERE buyer_id=? AND kind='MARKET' AND status IN ('PENDING_PAYMENT','PROCESSING','PAID','SHIPPED','RECEIVED','COMPLETED') AND json_extract(details,'$.marketProShippingVoucherMonth')=?`).bind(profile.id,voucherMonth).first<{total:number}>():null;
     const voucherAvailable=voucherEligible&&(voucherUsage?.total??0)<(annualGrant?.voucherTotal??MARKET_PRO_SHIPPING_VOUCHERS_PER_MONTH);
     const shippingDiscount=voucherAvailable?Math.min(Math.round(baseShippingFee*MARKET_PRO_SHIPPING_VOUCHER_SHARE),MARKET_PRO_SHIPPING_VOUCHER_CAP):0;
-    const amount=subtotal+shippingFee-shippingDiscount+buyerServiceFeeAmount;
+    let appliedPromoCode:string|null=null;
+    let promoDiscountAmount=0;
+    if(input.promoCode?.trim()){
+      const promoCheck=await previewCheckoutPromo(database,{profileId:profile.id,subtotal,buyerServiceFee:buyerServiceFeeAmount,code:input.promoCode});
+      if(!promoCheck.eligible)throw new HttpError(400,promoCheck.reason||'Promo code is not valid for this order.');
+      appliedPromoCode=promoCheck.code;
+      promoDiscountAmount=promoCheck.bonusAmount;
+    }
+    const amount=Math.max(0,subtotal+shippingFee-shippingDiscount+buyerServiceFeeAmount-promoDiscountAmount);
     const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString().replace('T',' ').slice(0,19);
     if(rate.type!==input.courierType)throw new HttpError(409,'That delivery service changed. Choose an updated quote.');
     const sellerProfile=await database.prepare('SELECT tier FROM profiles WHERE id=?').bind(fulfillmentSellerId).first<{tier:string}>();
@@ -312,7 +321,7 @@ export async function POST(request:Request){
       ?`AND EXISTS(SELECT 1 FROM listing_offers f WHERE f.id=? AND f.listing_id=? AND f.status='ACCEPTED' AND (SELECT first.actor_id FROM listing_offers first WHERE COALESCE(first.thread_id,first.id)=COALESCE(f.thread_id,f.id) ORDER BY first.created_at,first.rowid LIMIT 1)=?) AND NOT EXISTS(SELECT 1 FROM checkout_orders prior WHERE prior.offer_id=? AND (prior.status IN ('PROCESSING','PAID','SHIPPED','RECEIVED','COMPLETED','FULFILLED') OR (prior.status='PENDING_PAYMENT' AND prior.expires_at>CURRENT_TIMESTAMP)))`
       :'';
     const offerBindings=acceptedOffer?[acceptedOffer.id,listing.id,acceptedOffer.initialActorId,acceptedOffer.id]:[];
-    const orderDetails={...shipping,parcel,parcelDescription,ipaymuSelectedMethod:paymentMethod,ipaymuSelectedChannel:paymentChannel,ipaymuSelectedName:selectedPaymentChannel?.name??'QRIS',ipaymuSelectedLogo:selectedPaymentChannel?.logo??''};
+    const orderDetails={...shipping,parcel,parcelDescription,promoCode:appliedPromoCode,promoDiscountAmount,ipaymuSelectedMethod:paymentMethod,ipaymuSelectedChannel:paymentChannel,ipaymuSelectedName:selectedPaymentChannel?.name??'QRIS',ipaymuSelectedLogo:selectedPaymentChannel?.logo??''};
     const inserted=await database.prepare(`INSERT INTO checkout_orders (id,kind,buyer_id,seller_id,listing_id,offer_id,items,details,subtotal,seller_net_amount,shipping_fee,amount,currency,status,expires_at)
       SELECT ?,'MARKET',?,?,?,?,?,?,?,?,?,?,?,'PENDING_PAYMENT',?
       WHERE EXISTS(SELECT 1 FROM listings current WHERE current.id=? AND (current.status='ACTIVE' OR (current.type='WTA' AND current.status IN ('RESERVED','ENDED'))) AND current.amount=? AND current.quantity=? AND current.items IS ? AND (current.expires_at IS NULL OR current.expires_at>CURRENT_TIMESTAMP))

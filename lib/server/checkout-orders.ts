@@ -3,7 +3,7 @@ import {MARKET_PRO_SHIPPING_VOUCHERS_PER_YEAR} from '@/lib/market/policy';
 import {syncSocialListingStage} from '@/lib/server/postforme';
 import {activateListingBoost} from '@/lib/server/listing-boosts';
 import {addCredits} from '@/lib/server/credits';
-import {applyTopupPromoOnFulfillment} from '@/lib/server/credit-promos';
+import {applyCheckoutPromoOnFulfillment,applyTopupPromoOnFulfillment} from '@/lib/server/credit-promos';
 import {sendMarketEmail} from '@/lib/server/market-notifications';
 
 type FulfillableOrder={id:string;kind:string;buyerId:string;sellerId:string|null;listingId:string|null;items:string;details:string;subtotal:number;currency?:string|null;paymentId:string|null};
@@ -114,6 +114,18 @@ export async function fulfillCheckoutOrder(database:ReturnType<typeof db>,order:
   const results=await database.batch(statements);
   const changed=Boolean(results[0]?.meta.changes);
   if(changed){
+    try{
+      const details=JSON.parse(order.details) as {promoCode?:string;promoDiscountAmount?:number};
+      if(details.promoCode&&(order.currency??'IDR')==='IDR'){
+        await applyCheckoutPromoOnFulfillment(database,{
+          orderId:order.id,
+          profileId:order.buyerId,
+          subtotal:Number(order.subtotal)||0,
+          discountAmount:Number(details.promoDiscountAmount)||0,
+          promoCode:details.promoCode,
+        });
+      }
+    }catch{}
     try{
       const soldRows=await database.prepare(`SELECT id FROM listings WHERE id IN (${listingIds.map(()=>'?').join(',')}) AND status='SOLD'`).bind(...listingIds).all<{id:string}>();
       const soldIds=(soldRows.results??[]).map(row=>row.id);
