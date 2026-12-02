@@ -40,6 +40,7 @@ export function AdminPromosPanel() {
   const [saving, setSaving] = useState(false);
   const [simAmount, setSimAmount] = useState(200000);
   const [simTier, setSimTier] = useState<'free-free' | 'mixed' | 'pro-pro'>('free-free');
+  const [dmLocale, setDmLocale] = useState<'ID' | 'EN'>('ID');
   const [form, setForm] = useState({
     code: '',
     title: '',
@@ -460,7 +461,93 @@ export function AdminPromosPanel() {
             </button>
           </article>
         ))}
-        {!loading && promos.length === 0 && <p style={{ opacity: 0.7 }}>No credit promos configured yet.</p>}
+        {!loading && promos.length === 0 && <p style={{ opacity: 0.7 }}>No promos configured yet.</p>}
+      </div>
+
+      <div
+        style={{
+          marginTop: '18px',
+          padding: '14px',
+          border: '1px solid var(--line)',
+          borderRadius: '10px',
+          background: 'var(--surface-raised)',
+          display: 'grid',
+          gap: '10px',
+          maxWidth: '720px',
+        }}
+      >
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+          <strong>Partner Outreach DM Template</strong>
+          <div style={{ display: 'flex', gap: '6px' }}>
+            {(['ID', 'EN'] as const).map((loc) => (
+              <button
+                key={loc}
+                type="button"
+                className={dmLocale === loc ? 'button primary' : 'button secondary'}
+                style={{ padding: '4px 10px', minHeight: '28px', fontSize: '12px' }}
+                onClick={() => setDmLocale(loc)}
+              >
+                {loc}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="button secondary"
+              style={{ padding: '4px 10px', minHeight: '28px', fontSize: '12px' }}
+              onClick={async () => {
+                const code = (form.code || 'KODEGRUP').toUpperCase();
+                const group = form.partnerName || (dmLocale === 'ID' ? 'grupnya' : 'your community');
+                const bounty = idr(Number(form.partnerBounty) || 1000);
+                const rewardId =
+                  form.rewardType === 'PRO_DAYS'
+                    ? `${Number(form.rewardDays) || 7} hari Market Pro gratis`
+                    : `diskon biaya layanan`;
+                const rewardEn =
+                  form.rewardType === 'PRO_DAYS'
+                    ? `${Number(form.rewardDays) || 7} days of Market Pro free`
+                    : `a service fee discount`;
+                const text =
+                  dmLocale === 'ID'
+                    ? `Halo min, salam kenal! Saya dari VivrePlay (platform marketplace & escrow khusus TCG Indonesia).\n\nSaya lihat ${group} aktif banget jual-belinya. Biar admin nggak repot pegang dana manual atau pusing cek mutasi pas tengah malam, kami mau ajak kerja sama:\n• Kami buatkan kode khusus grup (${code})\n• Member yang transaksi pertama kali pakai kode itu otomatis dapat ${rewardId} + proteksi rekber otomatis & ongkir terintegrasi\n• Admin tetap dapat komisi otomatis ${bounty} per transaksi pertama member tanpa perlu handle dana atau urus sengketa\n\nBoleh coba 1 minggu dulu min buat member yang mau transaksi aman?`
+                    : `Hi! I'm reaching out from VivrePlay (TCG marketplace with automated escrow & integrated shipping).\n\nWe'd love to partner with ${group} so admins don't have to handle manual middleman transfers or disputes:\n• Exclusive group code (${code})\n• Members get ${rewardEn} on their first order with automated escrow\n• Admins automatically earn ${bounty} per qualifying member transaction—no holding funds or checking screenshots\n\nOpen to a quick 1-week test with your group?`;
+                await navigator.clipboard?.writeText(text);
+                toast.success('DM template copied');
+              }}
+            >
+              Copy DM
+            </button>
+          </div>
+        </div>
+        <pre
+          style={{
+            margin: 0,
+            padding: '10px 12px',
+            borderRadius: '8px',
+            border: '1px solid var(--line)',
+            background: 'var(--surface)',
+            whiteSpace: 'pre-wrap',
+            fontFamily: 'inherit',
+            fontSize: '12.5px',
+            lineHeight: 1.5,
+          }}
+        >
+          {(() => {
+            const code = (form.code || 'KODEGRUP').toUpperCase();
+            const group = form.partnerName || (dmLocale === 'ID' ? 'grupnya' : 'your community');
+            const bounty = idr(Number(form.partnerBounty) || 1000);
+            const rewardId =
+              form.rewardType === 'PRO_DAYS'
+                ? `${Number(form.rewardDays) || 7} hari Market Pro gratis`
+                : `diskon biaya layanan`;
+            const rewardEn =
+              form.rewardType === 'PRO_DAYS'
+                ? `${Number(form.rewardDays) || 7} days of Market Pro free`
+                : `a service fee discount`;
+            return dmLocale === 'ID'
+              ? `Halo min, salam kenal! Saya dari VivrePlay (platform marketplace & escrow khusus TCG Indonesia).\n\nSaya lihat ${group} aktif banget jual-belinya. Biar admin nggak repot pegang dana manual atau pusing cek mutasi pas tengah malam, kami mau ajak kerja sama:\n• Kami buatkan kode khusus grup (${code})\n• Member yang transaksi pertama kali pakai kode itu otomatis dapat ${rewardId} + proteksi rekber otomatis & ongkir terintegrasi\n• Admin tetap dapat komisi otomatis ${bounty} per transaksi pertama member tanpa perlu handle dana atau urus sengketa\n\nBoleh coba 1 minggu dulu min buat member yang mau transaksi aman?`
+              : `Hi! I'm reaching out from VivrePlay (TCG marketplace with automated escrow & integrated shipping).\n\nWe'd love to partner with ${group} so admins don't have to handle manual middleman transfers or disputes:\n• Exclusive group code (${code})\n• Members get ${rewardEn} on their first order with automated escrow\n• Admins automatically earn ${bounty} per qualifying member transaction—no holding funds or checking screenshots\n\nOpen to a quick 1-week test with your group?`;
+          })()}
+        </pre>
       </div>
     </section>
   );
