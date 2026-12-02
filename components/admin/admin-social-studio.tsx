@@ -1102,6 +1102,107 @@ export function AdminSocialStudio() {
           <canvas ref={communityCanvasRef} />
         </div>
       </section>
+
+      <section className="admin-panel">
+        <header className="admin-panel-header">
+          <div>
+            <h2>Promo Videos (9:16 Reels &amp; TikTok)</h2>
+            <p>
+              Pre-rendered vertical videos matching VivrePlay&apos;s UI for Instagram Reels, TikTok, and Shorts.
+            </p>
+          </div>
+        </header>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '16px',
+            marginTop: '14px',
+          }}
+        >
+          {[
+            {
+              id: 'social-post',
+              title: 'Social Post',
+              subtitle: 'List once, share to IG, FB, Threads & X',
+              src: '/videos/vivreplay-social-post.mp4',
+              caption:
+                'List your card once on VivrePlay, then publish a ready-to-share Social Post to Instagram, Facebook, Threads & X with live pricing and escrow link. vivreplay.com/market',
+            },
+            {
+              id: 'vault',
+              title: 'Digital Vault',
+              subtitle: 'Track raw cards, slabs & set completion',
+              src: '/videos/vivreplay-vault.mp4',
+              caption:
+                'Stop tracking your TCG collection in spreadsheets. Track raw cards, graded slabs, set completion & list straight to Market on VivrePlay. vivreplay.com/vault',
+            },
+            {
+              id: 'deck-ai-coach',
+              title: 'Deck AI Coach',
+              subtitle: 'Spot curve gaps & test hands before locals',
+              src: '/videos/vivreplay-deck-ai-coach.mp4',
+              caption:
+                'Tune your 50-card deck before locals. Spot curve gaps, test opening hands & get matchup tips with VivrePlay Deck AI Coach. vivreplay.com/decks',
+            },
+            {
+              id: 'interactive-market',
+              title: 'Interactive Market',
+              subtitle: 'Buy Now, Make Offer & Live Auctions',
+              src: '/videos/vivreplay-interactive-market.mp4',
+              caption:
+                'Trade One Piece & Pokémon TCG without manual rekber drama. Buy Now, Make Offer, or bid in Live Auctions with automated escrow & shipping. vivreplay.com/market',
+            },
+          ].map((video) => (
+            <article
+              key={video.id}
+              style={{
+                display: 'grid',
+                gap: '10px',
+                padding: '12px',
+                border: '1px solid var(--line)',
+                borderRadius: '10px',
+                background: 'var(--surface)',
+              }}
+            >
+              <div>
+                <strong style={{ display: 'block' }}>{video.title}</strong>
+                <small style={{ opacity: 0.75 }}>{video.subtitle}</small>
+              </div>
+              <video
+                src={video.src}
+                controls
+                playsInline
+                preload="metadata"
+                style={{
+                  width: '100%',
+                  aspectRatio: '9 / 16',
+                  borderRadius: '8px',
+                  background: '#1c1d1b',
+                }}
+              />
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <a className="button" href={video.src} download style={{ flex: 1, justifyContent: 'center' }}>
+                  <DownloadSimple size={15} />
+                  <span>Download MP4</span>
+                </a>
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={async () => {
+                    await navigator.clipboard?.writeText(video.caption);
+                    toast.success('Caption copied');
+                  }}
+                >
+                  <Copy size={14} />
+                  <span>Caption</span>
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
