@@ -45,9 +45,9 @@ export function AdminPromosPanel() {
     partnerUsername: '',
     partnerName: '',
     minAmount: '100000',
-    bonusPercent: '3',
-    maxBonus: '5000',
-    partnerBounty: '2000',
+    bonusPercent: '2',
+    maxBonus: '3000',
+    partnerBounty: '1000',
     partnerPercent: '0',
     partnerMaxBounty: '10000',
     firstTopupOnly: true,
@@ -164,7 +164,7 @@ export function AdminPromosPanel() {
   const simMin = Number(form.minAmount) || 0;
   const simPct = Number(form.bonusPercent) || 0;
   const simCap = Number(form.maxBonus) || 0;
-  const simPartner = form.kind === 'PARTNER' ? Number(form.partnerBounty) || 0 : 0;
+  const simRawPartner = form.kind === 'PARTNER' ? Number(form.partnerBounty) || 0 : 0;
   const simEligible = simAmount >= simMin;
   const simRawBonus = simEligible && simPct > 0 && simCap > 0 ? Math.min(simCap, Math.floor((simAmount * simPct) / 100)) : 0;
   const simBuyerFeePct = simTier === 'pro-pro' ? 0.75 : simTier === 'mixed' ? 1.75 : 1.75;
@@ -172,10 +172,12 @@ export function AdminPromosPanel() {
   const simBuyerFee = Math.max(2000, Math.round((simAmount * simBuyerFeePct) / 100));
   const simSellerFee = Math.max(1000, Math.round((simAmount * simSellerFeePct) / 100));
   const simTotalFee = simBuyerFee + simSellerFee;
-  const simQrisFee = Math.round(simAmount * 0.007);
-  const simCheckoutDiscount = Math.min(simBuyerFee, simRawBonus);
+  const simQrisFee = Math.ceil((simAmount * 0.7) / 100);
+  const simMarginBudget = Math.max(0, simTotalFee - simQrisFee);
+  const simPartner = simEligible ? Math.min(simRawPartner, simMarginBudget) : 0;
+  const simCheckoutDiscount = Math.min(simBuyerFee, simRawBonus, Math.max(0, simMarginBudget - simPartner));
   const simCheckoutNet = simTotalFee - simQrisFee - simCheckoutDiscount - simPartner;
-  const simTopupCost = simQrisFee + simRawBonus + simPartner;
+  const simTopupCost = simQrisFee + simRawBonus + simRawPartner;
   const simEffectiveRate = (simBuyerFeePct + simSellerFeePct) / 100;
   const simBreakEvenGmv = simEffectiveRate > 0 ? Math.ceil(simTopupCost / simEffectiveRate) : 0;
 

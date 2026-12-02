@@ -361,9 +361,20 @@ export async function applyTopupPromoOnFulfillment(
   return { applied: true, code: promo.code, bonusAmount, partnerCommission };
 }
 
+export function computeCheckoutMarginBudget(input: {
+  subtotal: number;
+  buyerServiceFee: number;
+  sellerServiceFee?: number;
+}): number {
+  const qrisFee = Math.ceil((Math.max(0, input.subtotal) * 0.7) / 100);
+  const conservativeSellerFee = input.sellerServiceFee ?? Math.max(1000, Math.round((Math.max(0, input.subtotal) * 0.75) / 100));
+  const totalFee = Math.max(0, input.buyerServiceFee) + Math.max(0, conservativeSellerFee);
+  return Math.max(0, totalFee - qrisFee);
+}
+
 export async function previewCheckoutPromo(
   db: D1Database,
-  input: { profileId: string; subtotal: number; buyerServiceFee: number; code?: string | null },
+  input: { profileId: string; subtotal: number; buyerServiceFee: number; sellerServiceFee?: number; code?: string | null },
 ): Promise<PromoPreviewResult> {
   await ensurePromoSchema(db);
   const normalized = normalizePromoCode(input.code);
@@ -408,8 +419,17 @@ export async function previewCheckoutPromo(
       reason: check.reason,
     };
   }
-  const discountAmount = Math.min(Math.max(0, input.buyerServiceFee), check.bonusAmount);
-  if (discountAmount <= 0) {
+  const marginBudget = computeCheckoutMarginBudget({
+    subtotal: input.subtotal,
+    buyerServiceFee: input.buyerServiceFee,
+    sellerServiceFee: input.sellerServiceFee,
+  });
+  const partnerReserve = promo.partnerProfileId
+    ? Math.min(computePartnerCommission(input.subtotal, promo), marginBudget)
+    : 0;
+  const maxSafeDiscount = Math.max(0, marginBudget - partnerReserve);
+  const discountAmount = Math.min(Math.max(0, input.buyerServiceFee), check.bonusAmount, maxSafeDiscount);
+  if (discountAmount <= 0 && partnerReserve <= 0) {
     return {
       eligible: false,
       code: promo.code,
@@ -434,7 +454,15 @@ export async function previewCheckoutPromo(
 
 export async function applyCheckoutPromoOnFulfillment(
   db: D1Database,
-  input: { orderId: string; profileId: string; subtotal: number; discountAmount: number; promoCode?: string | null },
+  input: {
+    orderId: string;
+    profileId: string;
+    subtotal: number;
+    discountAmount: number;
+    buyerServiceFee?: number;
+    sellerServiceFee?: number;
+    promoCode?: string | null;
+  },
 ): Promise<{ applied: boolean; code: string | null; partnerCommission: number }> {
   await ensurePromoSchema(db);
   const normalized = normalizePromoCode(input.promoCode);
@@ -453,7 +481,18 @@ export async function applyCheckoutPromoOnFulfillment(
   if (!row) return { applied: false, code: null, partnerCommission: 0 };
 
   const promo = mapPromoRow(row);
-  const partnerCommission = computePartnerCommission(input.subtotal, promo);
+  const rawCommission = computePartnerCommission(input.subtotal, promo);
+  const marginBudget = input.buyerServiceFee !== undefined
+    ? computeCheckoutMarginBudget({
+        subtotal: input.subtotal,
+        buyerServiceFee: input.buyerServiceFee,
+        sellerServiceFee: input.sellerServiceFee,
+      })
+    : null;
+  const appliedDiscount = Math.max(0, Math.round(input.discountAmount));
+  const partnerCommission = marginBudget !== null
+    ? Math.min(rawCommission, Math.max(0, marginBudget - appliedDiscount))
+    : rawCommission;
 
   await db
     .prepare(

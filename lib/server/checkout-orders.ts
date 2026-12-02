@@ -115,13 +115,15 @@ export async function fulfillCheckoutOrder(database:ReturnType<typeof db>,order:
   const changed=Boolean(results[0]?.meta.changes);
   if(changed){
     try{
-      const details=JSON.parse(order.details) as {promoCode?:string;promoDiscountAmount?:number};
+      const details=JSON.parse(order.details) as {promoCode?:string;promoDiscountAmount?:number;marketBuyerFeeAmount?:number;marketSellerFeeAmount?:number};
       if(details.promoCode&&(order.currency??'IDR')==='IDR'){
         await applyCheckoutPromoOnFulfillment(database,{
           orderId:order.id,
           profileId:order.buyerId,
           subtotal:Number(order.subtotal)||0,
           discountAmount:Number(details.promoDiscountAmount)||0,
+          buyerServiceFee:Number(details.marketBuyerFeeAmount)||0,
+          sellerServiceFee:Number(details.marketSellerFeeAmount)||0,
           promoCode:details.promoCode,
         });
       }

@@ -293,10 +293,15 @@ export async function POST(request:Request){
       :await database.prepare(`SELECT COUNT(*) AS total FROM checkout_orders WHERE buyer_id=? AND kind='MARKET' AND status IN ('PENDING_PAYMENT','PROCESSING','PAID','SHIPPED','RECEIVED','COMPLETED') AND json_extract(details,'$.marketProShippingVoucherMonth')=?`).bind(profile.id,voucherMonth).first<{total:number}>():null;
     const voucherAvailable=voucherEligible&&(voucherUsage?.total??0)<(annualGrant?.voucherTotal??MARKET_PRO_SHIPPING_VOUCHERS_PER_MONTH);
     const shippingDiscount=voucherAvailable?Math.min(Math.round(baseShippingFee*MARKET_PRO_SHIPPING_VOUCHER_SHARE),MARKET_PRO_SHIPPING_VOUCHER_CAP):0;
+    const sellerProfile=await database.prepare('SELECT tier FROM profiles WHERE id=?').bind(fulfillmentSellerId).first<{tier:string}>();
+    const sellerPolicy=policies[sellerProfile?.tier==='pro'?'pro':'free'];
+    const standardPolicy=policies.free;
+    const sellerFeeAmount=calculateSellerServiceFee(subtotal,sellerPolicy.commissionPercent,policies.sellerFeeMinimum);
+    const sellerNetAmount=Math.max(0,subtotal-sellerFeeAmount);
     let appliedPromoCode:string|null=null;
     let promoDiscountAmount=0;
     if(input.promoCode?.trim()){
-      const promoCheck=await previewCheckoutPromo(database,{profileId:profile.id,subtotal,buyerServiceFee:buyerServiceFeeAmount,code:input.promoCode});
+      const promoCheck=await previewCheckoutPromo(database,{profileId:profile.id,subtotal,buyerServiceFee:buyerServiceFeeAmount,sellerServiceFee:sellerFeeAmount,code:input.promoCode});
       if(!promoCheck.eligible)throw new HttpError(400,promoCheck.reason||'Promo code is not valid for this order.');
       appliedPromoCode=promoCheck.code;
       promoDiscountAmount=promoCheck.bonusAmount;
@@ -304,11 +309,6 @@ export async function POST(request:Request){
     const amount=Math.max(0,subtotal+shippingFee-shippingDiscount+buyerServiceFeeAmount-promoDiscountAmount);
     const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString().replace('T',' ').slice(0,19);
     if(rate.type!==input.courierType)throw new HttpError(409,'That delivery service changed. Choose an updated quote.');
-    const sellerProfile=await database.prepare('SELECT tier FROM profiles WHERE id=?').bind(fulfillmentSellerId).first<{tier:string}>();
-    const sellerPolicy=policies[sellerProfile?.tier==='pro'?'pro':'free'];
-    const standardPolicy=policies.free;
-    const sellerFeeAmount=calculateSellerServiceFee(subtotal,sellerPolicy.commissionPercent,policies.sellerFeeMinimum);
-    const sellerNetAmount=Math.max(0,subtotal-sellerFeeAmount);
     const availableCollectionMethods=Array.isArray(rate.available_collection_method)?rate.available_collection_method.filter((method):method is string=>method==='pickup'||method==='drop_off'):[];
     const shipping={recipientName:address.recipientName,addressLine:address.addressLine,city:address.city,postalCode:address.postalCode,areaId:dropoff.areaId,latitude:address.latitude,longitude:address.longitude,phone:address.phone,courierName:rate.courier_name,courierServiceName:rate.courier_service_name,courierCode:rate.courier_code,courierServiceCode:rate.courier_service_code,courierCompany:rate.company,courierType:rate.type,availableCollectionMethods:availableCollectionMethods.length?availableCollectionMethods:['pickup'],insurance:insuranceFee&&(input.shippingInsurance||insuranceMandatory)?{value:subtotal,fee:insuranceFee}:null,sender:{recipientName:seller.recipientName,addressLine:seller.addressLine,city:seller.city,postalCode:seller.postalCode,areaId:pickup.areaId,latitude:seller.latitude,longitude:seller.longitude,phone:seller.phone},shippingLabel:address.label,marketFeePercent:sellerPolicy.commissionPercent,marketSellerFeeMinimum:policies.sellerFeeMinimum,marketSellerFeeAmount:sellerFeeAmount,marketSellerTier:sellerProfile?.tier==='pro'?'pro':'free',marketStandardFeePercent:standardPolicy.commissionPercent,marketBuyerFeePercent:buyerFeePercent,marketBuyerFeeAmount:buyerServiceFeeAmount,marketBuyerFeeCap:getMarketBuyerFeeCap(subtotal),marketBuyerTier:buyerIsPro?'pro':'free',marketProShippingDiscount:shippingDiscount,marketProShippingVoucherMonth:voucherAvailable&&!annualGrant?voucherMonth:null,marketProShippingVoucherGrantId:voucherAvailable?annualGrant?.id??null:null};
     const requested=new Map<string,{listingId:string;instanceId:string|null;printingId:string;quantity:number;capacity:number}>();
