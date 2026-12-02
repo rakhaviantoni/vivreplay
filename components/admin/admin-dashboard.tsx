@@ -15,6 +15,7 @@ import { PaymentMethodsManager } from '@/components/admin/payment-methods-manage
 import { MarketplaceManager } from '@/components/admin/marketplace-manager';
 import { AdminSocialTestersPanel } from '@/components/admin/admin-social-testers-panel';
 import { AdminPartnersPanel } from '@/components/admin/admin-partners-panel';
+import { AdminPromosPanel } from '@/components/admin/admin-promos-panel';
 import { FeedbackInbox } from '@/components/admin/feedback-inbox';
 import { TrafficAttribution } from '@/components/admin/traffic-attribution';
 import { PayoutManager } from '@/components/admin/payout-manager';
@@ -101,7 +102,10 @@ export function AdminDashboard({initialSection='overview'}:{initialSection?:Sect
       ) : section === 'orders' ? (
         <AdminOrdersManager />
       ) : section === 'partners' ? (
-        <AdminPartnersPanel />
+        <>
+          <AdminPartnersPanel />
+          <AdminPromosPanel />
+        </>
       ) : section === 'feedback' ? (
         <FeedbackInbox />
       ) : section === 'traffic' ? (

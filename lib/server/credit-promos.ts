@@ -1,0 +1,350 @@
+import type { D1Database } from '@cloudflare/workers-types';
+import { addCredits, ensureCreditSchema } from './credits';
+
+export type CreditPromoKind = 'EVENT' | 'PARTNER';
+
+export interface CreditPromoRecord {
+  code: string;
+  title: string;
+  kind: CreditPromoKind;
+  partnerProfileId: string | null;
+  partnerName: string | null;
+  minAmount: number;
+  bonusPercent: number;
+  maxBonus: number;
+  partnerBounty: number;
+  partnerPercent: number;
+  partnerMaxBounty: number;
+  firstTopupOnly: boolean;
+  autoApply: boolean;
+  maxUsesPerUser: number;
+  maxTotalUses: number | null;
+  totalUses: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface PromoPreviewResult {
+  eligible: boolean;
+  code: string | null;
+  title: string | null;
+  kind: CreditPromoKind | null;
+  partnerName: string | null;
+  bonusAmount: number;
+  minAmount: number;
+  reason?: string;
+}
+
+let promoSchemaReady = false;
+
+export async function ensurePromoSchema(db: D1Database): Promise<void> {
+  if (promoSchemaReady) return;
+  await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS credit_promo_codes (
+      code TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'EVENT',
+      partner_profile_id TEXT,
+      partner_name TEXT,
+      min_amount INTEGER NOT NULL DEFAULT 100000,
+      bonus_percent REAL NOT NULL DEFAULT 5,
+      max_bonus INTEGER NOT NULL DEFAULT 10000,
+      partner_bounty INTEGER NOT NULL DEFAULT 0,
+      partner_percent REAL NOT NULL DEFAULT 0,
+      partner_max_bounty INTEGER NOT NULL DEFAULT 10000,
+      first_topup_only INTEGER NOT NULL DEFAULT 1,
+      auto_apply INTEGER NOT NULL DEFAULT 0,
+      max_uses_per_user INTEGER NOT NULL DEFAULT 1,
+      max_total_uses INTEGER,
+      total_uses INTEGER NOT NULL DEFAULT 0,
+      starts_at TEXT,
+      ends_at TEXT,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS credit_promo_redemptions (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      profile_id TEXT NOT NULL,
+      order_id TEXT NOT NULL UNIQUE,
+      bonus_amount INTEGER NOT NULL DEFAULT 0,
+      partner_profile_id TEXT,
+      partner_commission INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_credit_promo_redemptions_code ON credit_promo_redemptions(code, profile_id)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_credit_promo_redemptions_partner ON credit_promo_redemptions(partner_profile_id, created_at DESC)'),
+  ]);
+  promoSchemaReady = true;
+}
+
+export function normalizePromoCode(raw: string | null | undefined): string {
+  return String(raw ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 32);
+}
+
+function mapPromoRow(row: Record<string, unknown>): CreditPromoRecord {
+  return {
+    code: String(row.code),
+    title: String(row.title),
+    kind: String(row.kind).toUpperCase() === 'PARTNER' ? 'PARTNER' : 'EVENT',
+    partnerProfileId: row.partner_profile_id ? String(row.partner_profile_id) : null,
+    partnerName: row.partner_name ? String(row.partner_name) : null,
+    minAmount: Number(row.min_amount ?? 0),
+    bonusPercent: Number(row.bonus_percent ?? 0),
+    maxBonus: Number(row.max_bonus ?? 0),
+    partnerBounty: Number(row.partner_bounty ?? 0),
+    partnerPercent: Number(row.partner_percent ?? 0),
+    partnerMaxBounty: Number(row.partner_max_bounty ?? 0),
+    firstTopupOnly: Boolean(row.first_topup_only),
+    autoApply: Boolean(row.auto_apply),
+    maxUsesPerUser: Number(row.max_uses_per_user ?? 1),
+    maxTotalUses: row.max_total_uses === null || row.max_total_uses === undefined ? null : Number(row.max_total_uses),
+    totalUses: Number(row.total_uses ?? 0),
+    startsAt: row.starts_at ? String(row.starts_at) : null,
+    endsAt: row.ends_at ? String(row.ends_at) : null,
+    active: Boolean(row.active),
+    createdAt: String(row.created_at ?? ''),
+  };
+}
+
+export function computePromoBonus(amount: number, promo: Pick<CreditPromoRecord, 'bonusPercent' | 'maxBonus'>): number {
+  if (amount <= 0 || promo.bonusPercent <= 0 || promo.maxBonus <= 0) return 0;
+  return Math.min(Math.round(promo.maxBonus), Math.floor((amount * promo.bonusPercent) / 100));
+}
+
+export function computePartnerCommission(
+  amount: number,
+  promo: Pick<CreditPromoRecord, 'partnerBounty' | 'partnerPercent' | 'partnerMaxBounty' | 'partnerProfileId'>,
+): number {
+  if (!promo.partnerProfileId || amount <= 0) return 0;
+  const fromPercent = promo.partnerPercent > 0 ? Math.floor((amount * promo.partnerPercent) / 100) : 0;
+  const total = Math.max(0, Math.round(promo.partnerBounty) + fromPercent);
+  const cap = promo.partnerMaxBounty > 0 ? Math.round(promo.partnerMaxBounty) : total;
+  return Math.min(cap, total);
+}
+
+async function checkPromoEligibility(
+  db: D1Database,
+  promo: CreditPromoRecord,
+  profileId: string,
+  amount: number,
+): Promise<{ ok: true; bonusAmount: number } | { ok: false; reason: string }> {
+  if (!promo.active) return { ok: false, reason: 'This promo code is no longer active.' };
+  const nowMs = Date.now();
+  if (promo.startsAt && Date.parse(promo.startsAt) > nowMs) {
+    return { ok: false, reason: 'This promo has not started yet.' };
+  }
+  if (promo.endsAt && Date.parse(promo.endsAt) <= nowMs) {
+    return { ok: false, reason: 'This promo has expired.' };
+  }
+  if (promo.partnerProfileId && promo.partnerProfileId === profileId) {
+    return { ok: false, reason: 'You cannot use your own partner referral code.' };
+  }
+  if (promo.maxTotalUses !== null && promo.totalUses >= promo.maxTotalUses) {
+    return { ok: false, reason: 'This promo code has reached its usage limit.' };
+  }
+  if (amount < promo.minAmount) {
+    return {
+      ok: false,
+      reason: `Minimum top-up for ${promo.code} is Rp ${promo.minAmount.toLocaleString('id-ID')}.`,
+    };
+  }
+
+  await ensureCreditSchema(db);
+  const [userUsesRow, priorTopupRow] = await Promise.all([
+    db
+      .prepare('SELECT COUNT(*) AS total FROM credit_promo_redemptions WHERE code = ? AND profile_id = ?')
+      .bind(promo.code, profileId)
+      .first<{ total: number }>(),
+    promo.firstTopupOnly
+      ? db
+          .prepare("SELECT COUNT(*) AS total FROM market_credit_ledger WHERE profile_id = ? AND kind = 'TOPUP'")
+          .bind(profileId)
+          .first<{ total: number }>()
+      : Promise.resolve({ total: 0 }),
+  ]);
+
+  if (Number(userUsesRow?.total ?? 0) >= promo.maxUsesPerUser) {
+    return { ok: false, reason: 'You have already used this promo code.' };
+  }
+  if (promo.firstTopupOnly && Number(priorTopupRow?.total ?? 0) > 0) {
+    return { ok: false, reason: 'This promo is only for your first credit top-up.' };
+  }
+
+  const bonusAmount = computePromoBonus(amount, promo);
+  if (bonusAmount <= 0) {
+    return { ok: false, reason: 'No bonus applies to this amount.' };
+  }
+  return { ok: true, bonusAmount };
+}
+
+export async function previewTopupPromo(
+  db: D1Database,
+  input: { profileId: string; amount: number; code?: string | null },
+): Promise<PromoPreviewResult> {
+  await ensurePromoSchema(db);
+  const normalized = normalizePromoCode(input.code);
+
+  if (normalized) {
+    const row = await db
+      .prepare('SELECT * FROM credit_promo_codes WHERE code = ?')
+      .bind(normalized)
+      .first<Record<string, unknown>>();
+    if (!row) {
+      return {
+        eligible: false,
+        code: normalized,
+        title: null,
+        kind: null,
+        partnerName: null,
+        bonusAmount: 0,
+        minAmount: 0,
+        reason: 'Promo code was not found.',
+      };
+    }
+    const promo = mapPromoRow(row);
+    const check = await checkPromoEligibility(db, promo, input.profileId, input.amount);
+    if (!check.ok) {
+      return {
+        eligible: false,
+        code: promo.code,
+        title: promo.title,
+        kind: promo.kind,
+        partnerName: promo.partnerName,
+        bonusAmount: 0,
+        minAmount: promo.minAmount,
+        reason: check.reason,
+      };
+    }
+    return {
+      eligible: true,
+      code: promo.code,
+      title: promo.title,
+      kind: promo.kind,
+      partnerName: promo.partnerName,
+      bonusAmount: check.bonusAmount,
+      minAmount: promo.minAmount,
+    };
+  }
+
+  // No explicit code: check active auto-apply EVENT promos
+  const { results } = await db
+    .prepare("SELECT * FROM credit_promo_codes WHERE active = 1 AND auto_apply = 1 AND kind = 'EVENT' ORDER BY max_bonus DESC LIMIT 5")
+    .all<Record<string, unknown>>();
+  for (const row of results ?? []) {
+    const promo = mapPromoRow(row);
+    const check = await checkPromoEligibility(db, promo, input.profileId, input.amount);
+    if (check.ok) {
+      return {
+        eligible: true,
+        code: promo.code,
+        title: promo.title,
+        kind: promo.kind,
+        partnerName: promo.partnerName,
+        bonusAmount: check.bonusAmount,
+        minAmount: promo.minAmount,
+      };
+    }
+  }
+
+  return {
+    eligible: false,
+    code: null,
+    title: null,
+    kind: null,
+    partnerName: null,
+    bonusAmount: 0,
+    minAmount: 0,
+  };
+}
+
+export async function applyTopupPromoOnFulfillment(
+  db: D1Database,
+  input: { orderId: string; profileId: string; amount: number; promoCode?: string | null },
+): Promise<{ applied: boolean; code: string | null; bonusAmount: number; partnerCommission: number }> {
+  await ensurePromoSchema(db);
+  const existing = await db
+    .prepare('SELECT id FROM credit_promo_redemptions WHERE order_id = ?')
+    .bind(input.orderId)
+    .first<{ id: string }>();
+  if (existing) {
+    return { applied: false, code: null, bonusAmount: 0, partnerCommission: 0 };
+  }
+
+  const normalized = normalizePromoCode(input.promoCode);
+  let promo: CreditPromoRecord | null = null;
+  if (normalized) {
+    const row = await db
+      .prepare('SELECT * FROM credit_promo_codes WHERE code = ?')
+      .bind(normalized)
+      .first<Record<string, unknown>>();
+    if (row) promo = mapPromoRow(row);
+  } else {
+    const preview = await previewTopupPromo(db, { profileId: input.profileId, amount: input.amount });
+    if (preview.eligible && preview.code) {
+      const row = await db
+        .prepare('SELECT * FROM credit_promo_codes WHERE code = ?')
+        .bind(preview.code)
+        .first<Record<string, unknown>>();
+      if (row) promo = mapPromoRow(row);
+    }
+  }
+
+  if (!promo) return { applied: false, code: null, bonusAmount: 0, partnerCommission: 0 };
+  const check = await checkPromoEligibility(db, promo, input.profileId, input.amount);
+  if (!check.ok) return { applied: false, code: null, bonusAmount: 0, partnerCommission: 0 };
+
+  const bonusAmount = check.bonusAmount;
+  const partnerCommission = computePartnerCommission(input.amount, promo);
+
+  await db
+    .prepare(
+      `INSERT INTO credit_promo_redemptions (id, code, profile_id, order_id, bonus_amount, partner_profile_id, partner_commission)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      crypto.randomUUID(),
+      promo.code,
+      input.profileId,
+      input.orderId,
+      bonusAmount,
+      promo.partnerProfileId,
+      partnerCommission,
+    )
+    .run();
+
+  await db
+    .prepare('UPDATE credit_promo_codes SET total_uses = total_uses + 1 WHERE code = ?')
+    .bind(promo.code)
+    .run();
+
+  await addCredits(db, {
+    profileId: input.profileId,
+    amount: bonusAmount,
+    currency: 'IDR',
+    kind: 'PROMO_BONUS',
+    referenceId: input.orderId,
+    description: promo.partnerName
+      ? `Bonus (${promo.code} · ${promo.partnerName})`
+      : `Promo bonus (${promo.code})`,
+  });
+
+  if (promo.partnerProfileId && partnerCommission > 0) {
+    await addCredits(db, {
+      profileId: promo.partnerProfileId,
+      amount: partnerCommission,
+      currency: 'IDR',
+      kind: 'PARTNER_COMMISSION',
+      referenceId: input.orderId,
+      description: `Partner referral commission (${promo.code})`,
+    });
+  }
+
+  return { applied: true, code: promo.code, bonusAmount, partnerCommission };
+}

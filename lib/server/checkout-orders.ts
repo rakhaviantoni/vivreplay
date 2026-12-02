@@ -3,6 +3,7 @@ import {MARKET_PRO_SHIPPING_VOUCHERS_PER_YEAR} from '@/lib/market/policy';
 import {syncSocialListingStage} from '@/lib/server/postforme';
 import {activateListingBoost} from '@/lib/server/listing-boosts';
 import {addCredits} from '@/lib/server/credits';
+import {applyTopupPromoOnFulfillment} from '@/lib/server/credit-promos';
 import {sendMarketEmail} from '@/lib/server/market-notifications';
 
 type FulfillableOrder={id:string;kind:string;buyerId:string;sellerId:string|null;listingId:string|null;items:string;details:string;subtotal:number;currency?:string|null;paymentId:string|null};
@@ -57,10 +58,12 @@ export async function fulfillCheckoutOrder(database:ReturnType<typeof db>,order:
   if(order.kind==='CREDITS'){
     let creditAmount=Number(order.subtotal)||0;
     let creditCurrency:'IDR'|'USD'=order.currency==='USD'?'USD':'IDR';
+    let promoCode:string|null=null;
     try{
-      const details=JSON.parse(order.details) as {creditAmount?:number;currency?:string};
+      const details=JSON.parse(order.details) as {creditAmount?:number;currency?:string;promoCode?:string};
       if(Number.isSafeInteger(details.creditAmount)&&Number(details.creditAmount)>0)creditAmount=Number(details.creditAmount);
       if(details.currency==='USD')creditCurrency='USD';
+      if(typeof details.promoCode==='string'&&details.promoCode.trim())promoCode=details.promoCode.trim();
     }catch{}
     if(creditAmount<=0)throw new HttpError(500,'The credit amount for this order is invalid.');
     const claimResult=await database.prepare("UPDATE checkout_orders SET status='PROCESSING',details=json_set(details,'$.fulfillmentClaim',?),updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PENDING_PAYMENT' AND payment_id=?").bind(claim,order.id,order.paymentId).run();
@@ -73,6 +76,14 @@ export async function fulfillCheckoutOrder(database:ReturnType<typeof db>,order:
       referenceId:order.id,
       description:creditCurrency==='USD'?`Top up $${(creditAmount/100).toFixed(2)}`:`Top up Rp ${creditAmount.toLocaleString('id-ID')}`,
     });
+    if(creditCurrency==='IDR'){
+      await applyTopupPromoOnFulfillment(database,{
+        orderId:order.id,
+        profileId:order.buyerId,
+        amount:creditAmount,
+        promoCode,
+      }).catch(err=>console.error('credit_promo_fulfillment_failed',{orderId:order.id,error:err instanceof Error?err.message:'unknown'}));
+    }
     await database.prepare("UPDATE checkout_orders SET status='PAID',details=json_remove(details,'$.fulfillmentClaim'),paid_at=COALESCE(paid_at,CURRENT_TIMESTAMP),fulfilled_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PROCESSING' AND json_extract(details,'$.fulfillmentClaim')=?").bind(order.id,claim).run();
     await sendMarketEmail(order.buyerId,'credits-topped-up','VivrePlay Credits',order.id,{amount:creditAmount,currency:creditCurrency}).catch(()=>{});
     return true;

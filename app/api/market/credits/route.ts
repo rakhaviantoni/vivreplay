@@ -2,11 +2,13 @@ import {z} from 'zod';
 import {db,errorResponse,guard,HttpError,user} from '@/lib/server/store';
 import {ALLOWED_CREDIT_TOPUP_AMOUNTS,CREDIT_TOPUP_PACKAGES} from '@/lib/market/credits';
 import {getCreditWallet,setAutoRenewPro} from '@/lib/server/credits';
+import {normalizePromoCode,previewTopupPromo} from '@/lib/server/credit-promos';
 
 const topupSchema=z.object({
   amount:z.number().int().min(10_000,'Minimum top-up is Rp 10,000.').max(10_000_000,'Maximum top-up is Rp 10,000,000.'),
   paymentMethod:z.string().trim().max(40).default('qris'),
   paymentChannel:z.string().trim().max(40).default('mpm'),
+  promoCode:z.string().trim().max(32).optional(),
 });
 
 const patchSchema=z.object({
@@ -41,10 +43,16 @@ export async function POST(request:Request){
     const profile=await user();
     const input=topupSchema.parse(await request.json());
     const database=db();
+    const normalizedPromo=normalizePromoCode(input.promoCode);
+    if(normalizedPromo){
+      const check=await previewTopupPromo(database,{profileId:profile.id,amount:input.amount,code:normalizedPromo});
+      if(!check.eligible)throw new HttpError(400,check.reason??'Promo code cannot be applied to this top-up.');
+    }
     const orderId=crypto.randomUUID();
     const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString().replace('T',' ').slice(0,19);
     const details=JSON.stringify({
       creditAmount:input.amount,
+      ...(normalizedPromo?{promoCode:normalizedPromo}:{}),
       customerName:profile.display_name||profile.username||'Collector',
       customerPhone:profile.phone||'',
       ipaymuSelectedMethod:input.paymentMethod,
