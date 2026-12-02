@@ -1,0 +1,2 @@
+ALTER TABLE credit_promo_codes ADD COLUMN reward_type TEXT NOT NULL DEFAULT 'DISCOUNT';
+ALTER TABLE credit_promo_codes ADD COLUMN reward_days INTEGER NOT NULL DEFAULT 0;

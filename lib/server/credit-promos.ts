@@ -2,11 +2,14 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { addCredits, ensureCreditSchema } from './credits';
 
 export type CreditPromoKind = 'EVENT' | 'PARTNER';
+export type PromoRewardType = 'DISCOUNT' | 'PRO_DAYS';
 
 export interface CreditPromoRecord {
   code: string;
   title: string;
   kind: CreditPromoKind;
+  rewardType: PromoRewardType;
+  rewardDays: number;
   partnerProfileId: string | null;
   partnerName: string | null;
   minAmount: number;
@@ -31,6 +34,8 @@ export interface PromoPreviewResult {
   code: string | null;
   title: string | null;
   kind: CreditPromoKind | null;
+  rewardType?: PromoRewardType;
+  rewardDays?: number;
   partnerName: string | null;
   bonusAmount: number;
   minAmount: number;
@@ -46,6 +51,8 @@ export async function ensurePromoSchema(db: D1Database): Promise<void> {
       code TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       kind TEXT NOT NULL DEFAULT 'EVENT',
+      reward_type TEXT NOT NULL DEFAULT 'DISCOUNT',
+      reward_days INTEGER NOT NULL DEFAULT 0,
       partner_profile_id TEXT,
       partner_name TEXT,
       min_amount INTEGER NOT NULL DEFAULT 100000,
@@ -77,6 +84,14 @@ export async function ensurePromoSchema(db: D1Database): Promise<void> {
     db.prepare('CREATE INDEX IF NOT EXISTS idx_credit_promo_redemptions_code ON credit_promo_redemptions(code, profile_id)'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_credit_promo_redemptions_partner ON credit_promo_redemptions(partner_profile_id, created_at DESC)'),
   ]);
+  const cols = await db.prepare('PRAGMA table_info(credit_promo_codes)').all<{ name: string }>();
+  const colNames = new Set((cols.results ?? []).map((c) => c.name));
+  if (!colNames.has('reward_type')) {
+    await db.prepare("ALTER TABLE credit_promo_codes ADD COLUMN reward_type TEXT NOT NULL DEFAULT 'DISCOUNT'").run().catch(() => {});
+  }
+  if (!colNames.has('reward_days')) {
+    await db.prepare('ALTER TABLE credit_promo_codes ADD COLUMN reward_days INTEGER NOT NULL DEFAULT 0').run().catch(() => {});
+  }
   promoSchemaReady = true;
 }
 
@@ -93,6 +108,8 @@ function mapPromoRow(row: Record<string, unknown>): CreditPromoRecord {
     code: String(row.code),
     title: String(row.title),
     kind: String(row.kind).toUpperCase() === 'PARTNER' ? 'PARTNER' : 'EVENT',
+    rewardType: String(row.reward_type ?? 'DISCOUNT').toUpperCase() === 'PRO_DAYS' ? 'PRO_DAYS' : 'DISCOUNT',
+    rewardDays: Math.max(0, Number(row.reward_days ?? 0)),
     partnerProfileId: row.partner_profile_id ? String(row.partner_profile_id) : null,
     partnerName: row.partner_name ? String(row.partner_name) : null,
     minAmount: Number(row.min_amount ?? 0),
@@ -189,11 +206,32 @@ async function checkPromoEligibility(
     };
   }
 
+  if (promo.rewardType === 'PRO_DAYS') {
+    if (promo.rewardDays <= 0) {
+      return { ok: false, reason: 'This promo has no trial days configured.' };
+    }
+    return { ok: true, bonusAmount: 0 };
+  }
+
   const bonusAmount = computePromoBonus(amount, promo);
   if (bonusAmount <= 0) {
     return { ok: false, reason: 'No discount applies to this amount.' };
   }
   return { ok: true, bonusAmount };
+}
+
+async function grantProTrialDays(db: D1Database, profileId: string, days: number): Promise<void> {
+  if (days <= 0) return;
+  await db
+    .prepare(
+      `UPDATE profiles
+       SET tier = 'pro',
+           pro_billing_period = COALESCE(pro_billing_period, 'monthly'),
+           pro_expires_at = datetime(max(COALESCE(pro_expires_at, CURRENT_TIMESTAMP), CURRENT_TIMESTAMP), '+' || ? || ' days')
+       WHERE id = ?`,
+    )
+    .bind(Math.round(days), profileId)
+    .run();
 }
 
 export async function previewTopupPromo(
@@ -239,6 +277,8 @@ export async function previewTopupPromo(
       code: promo.code,
       title: promo.title,
       kind: promo.kind,
+      rewardType: promo.rewardType,
+      rewardDays: promo.rewardDays,
       partnerName: promo.partnerName,
       bonusAmount: check.bonusAmount,
       minAmount: promo.minAmount,
@@ -336,16 +376,20 @@ export async function applyTopupPromoOnFulfillment(
     .bind(promo.code)
     .run();
 
-  await addCredits(db, {
-    profileId: input.profileId,
-    amount: bonusAmount,
-    currency: 'IDR',
-    kind: 'PROMO_BONUS',
-    referenceId: input.orderId,
-    description: promo.partnerName
-      ? `Bonus (${promo.code} · ${promo.partnerName})`
-      : `Promo bonus (${promo.code})`,
-  });
+  if (promo.rewardType === 'PRO_DAYS' && promo.rewardDays > 0) {
+    await grantProTrialDays(db, input.profileId, promo.rewardDays);
+  } else if (bonusAmount > 0) {
+    await addCredits(db, {
+      profileId: input.profileId,
+      amount: bonusAmount,
+      currency: 'IDR',
+      kind: 'PROMO_BONUS',
+      referenceId: input.orderId,
+      description: promo.partnerName
+        ? `Bonus (${promo.code} · ${promo.partnerName})`
+        : `Promo bonus (${promo.code})`,
+    });
+  }
 
   if (promo.partnerProfileId && partnerCommission > 0) {
     await addCredits(db, {
@@ -419,6 +463,19 @@ export async function previewCheckoutPromo(
       reason: check.reason,
     };
   }
+  if (promo.rewardType === 'PRO_DAYS' && promo.rewardDays > 0) {
+    return {
+      eligible: true,
+      code: promo.code,
+      title: promo.title,
+      kind: promo.kind,
+      rewardType: promo.rewardType,
+      rewardDays: promo.rewardDays,
+      partnerName: promo.partnerName,
+      bonusAmount: 0,
+      minAmount: promo.minAmount,
+    };
+  }
   const marginBudget = computeCheckoutMarginBudget({
     subtotal: input.subtotal,
     buyerServiceFee: input.buyerServiceFee,
@@ -446,6 +503,8 @@ export async function previewCheckoutPromo(
     code: promo.code,
     title: promo.title,
     kind: promo.kind,
+    rewardType: promo.rewardType,
+    rewardDays: promo.rewardDays,
     partnerName: promo.partnerName,
     bonusAmount: discountAmount,
     minAmount: promo.minAmount,
@@ -514,6 +573,10 @@ export async function applyCheckoutPromoOnFulfillment(
     .prepare('UPDATE credit_promo_codes SET total_uses = total_uses + 1 WHERE code = ?')
     .bind(promo.code)
     .run();
+
+  if (promo.rewardType === 'PRO_DAYS' && promo.rewardDays > 0) {
+    await grantProTrialDays(db, input.profileId, promo.rewardDays);
+  }
 
   if (promo.partnerProfileId && partnerCommission > 0) {
     await addCredits(db, {

@@ -7,6 +7,8 @@ const upsertSchema=z.object({
   code:z.string().trim().min(2).max(32),
   title:z.string().trim().min(2).max(120),
   kind:z.enum(['EVENT','PARTNER']).default('EVENT'),
+  rewardType:z.enum(['DISCOUNT','PRO_DAYS']).default('DISCOUNT'),
+  rewardDays:z.number().int().min(0).max(90).default(0),
   partnerUsername:z.string().trim().max(64).optional().nullable(),
   partnerName:z.string().trim().max(120).optional().nullable(),
   minAmount:z.number().int().min(10_000).max(10_000_000).default(100_000),
@@ -64,15 +66,17 @@ export async function POST(request:Request){
 
     await database.prepare(`
       INSERT INTO credit_promo_codes (
-        code, title, kind, partner_profile_id, partner_name,
+        code, title, kind, reward_type, reward_days, partner_profile_id, partner_name,
         min_amount, bonus_percent, max_bonus,
         partner_bounty, partner_percent, partner_max_bounty,
         first_topup_only, auto_apply, max_uses_per_user, max_total_uses,
         starts_at, ends_at, active
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(code) DO UPDATE SET
         title=excluded.title,
         kind=excluded.kind,
+        reward_type=excluded.reward_type,
+        reward_days=excluded.reward_days,
         partner_profile_id=excluded.partner_profile_id,
         partner_name=excluded.partner_name,
         min_amount=excluded.min_amount,
@@ -92,6 +96,8 @@ export async function POST(request:Request){
       code,
       input.title,
       input.kind,
+      input.rewardType,
+      input.rewardType==='PRO_DAYS'?input.rewardDays:0,
       partnerProfileId,
       input.partnerName?.trim()||null,
       input.minAmount,

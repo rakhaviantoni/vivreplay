@@ -8,6 +8,8 @@ type PromoRow = {
   code: string;
   title: string;
   kind: 'EVENT' | 'PARTNER';
+  reward_type?: 'DISCOUNT' | 'PRO_DAYS';
+  reward_days?: number;
   partner_profile_id: string | null;
   partnerUsername: string | null;
   partner_name: string | null;
@@ -42,6 +44,8 @@ export function AdminPromosPanel() {
     code: '',
     title: '',
     kind: 'PARTNER' as 'EVENT' | 'PARTNER',
+    rewardType: 'DISCOUNT' as 'DISCOUNT' | 'PRO_DAYS',
+    rewardDays: '7',
     partnerUsername: '',
     partnerName: '',
     minAmount: '100000',
@@ -58,16 +62,32 @@ export function AdminPromosPanel() {
     endsAt: '',
   });
 
-  const applyPreset = (preset: 'welcome' | 'flash' | 'partner') => {
-    if (preset === 'welcome') {
+  const applyPreset = (preset: 'welcome' | 'flash' | 'partner' | 'protrial') => {
+    if (preset === 'protrial') {
       setForm((c) => ({
         ...c,
         kind: 'EVENT',
-        code: 'WELCOME3',
+        rewardType: 'PRO_DAYS',
+        rewardDays: '7',
+        code: 'WELCOMEPRO',
+        title: '7-Day Market Pro Trial',
+        minAmount: '100000',
+        bonusPercent: '0',
+        maxBonus: '0',
+        firstTopupOnly: true,
+        autoApply: true,
+        maxUsesPerUser: '1',
+      }));
+    } else if (preset === 'welcome') {
+      setForm((c) => ({
+        ...c,
+        kind: 'EVENT',
+        rewardType: 'DISCOUNT',
+        code: 'WELCOME2',
         title: 'First-Time Bonus',
         minAmount: '100000',
-        bonusPercent: '3',
-        maxBonus: '5000',
+        bonusPercent: '2',
+        maxBonus: '3000',
         firstTopupOnly: true,
         autoApply: true,
         maxUsesPerUser: '1',
@@ -76,6 +96,7 @@ export function AdminPromosPanel() {
       setForm((c) => ({
         ...c,
         kind: 'EVENT',
+        rewardType: 'DISCOUNT',
         code: 'FLASHSALE5',
         title: 'Flash Sale Bonus',
         minAmount: '150000',
@@ -89,12 +110,14 @@ export function AdminPromosPanel() {
       setForm((c) => ({
         ...c,
         kind: 'PARTNER',
+        rewardType: 'PRO_DAYS',
+        rewardDays: '7',
         code: '',
-        title: 'Community Welcome Bonus',
+        title: 'Community 7-Day Pro Pass',
         minAmount: '100000',
-        bonusPercent: '3',
-        maxBonus: '5000',
-        partnerBounty: '2000',
+        bonusPercent: '0',
+        maxBonus: '0',
+        partnerBounty: '1000',
         firstTopupOnly: true,
         autoApply: false,
         maxUsesPerUser: '1',
@@ -126,6 +149,8 @@ export function AdminPromosPanel() {
         code: form.code,
         title: form.title,
         kind: form.kind,
+        rewardType: form.rewardType,
+        rewardDays: form.rewardType === 'PRO_DAYS' ? Number(form.rewardDays) || 7 : 0,
         partnerUsername: form.kind === 'PARTNER' ? form.partnerUsername || null : null,
         partnerName: form.kind === 'PARTNER' ? form.partnerName || null : null,
         minAmount: Number(form.minAmount) || 100000,
@@ -162,8 +187,9 @@ export function AdminPromosPanel() {
   };
 
   const simMin = Number(form.minAmount) || 0;
-  const simPct = Number(form.bonusPercent) || 0;
-  const simCap = Number(form.maxBonus) || 0;
+  const simIsProDays = form.rewardType === 'PRO_DAYS';
+  const simPct = simIsProDays ? 0 : Number(form.bonusPercent) || 0;
+  const simCap = simIsProDays ? 0 : Number(form.maxBonus) || 0;
   const simRawPartner = form.kind === 'PARTNER' ? Number(form.partnerBounty) || 0 : 0;
   const simEligible = simAmount >= simMin;
   const simRawBonus = simEligible && simPct > 0 && simCap > 0 ? Math.min(simCap, Math.floor((simAmount * simPct) / 100)) : 0;
@@ -196,27 +222,40 @@ export function AdminPromosPanel() {
       </header>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '12px' }}>
+        <button type="button" className="button secondary" onClick={() => applyPreset('protrial')}>
+          Preset: 7-Day Pro Trial (Rp 0 Burn)
+        </button>
         <button type="button" className="button secondary" onClick={() => applyPreset('welcome')}>
-          Preset: First-Time Bonus (3%)
+          Preset: First-Time Bonus (2%)
         </button>
         <button type="button" className="button secondary" onClick={() => applyPreset('flash')}>
           Preset: Flash Sale (5%)
         </button>
         <button type="button" className="button secondary" onClick={() => applyPreset('partner')}>
-          Preset: Community Partner
+          Preset: Community Partner (Pro Pass)
         </button>
       </div>
 
       <form className="market-quick-profile-form" style={{ marginTop: '14px', maxWidth: '720px' }} onSubmit={(e) => void submit(e)}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '10px' }}>
           <label>
             Type
             <select
               value={form.kind}
               onChange={(e) => setForm({ ...form, kind: e.target.value as 'EVENT' | 'PARTNER' })}
             >
-              <option value="PARTNER">FB Group / Partner Code</option>
+              <option value="PARTNER">Partner / Referral Code</option>
               <option value="EVENT">Event / Flash Sale</option>
+            </select>
+          </label>
+          <label>
+            Reward
+            <select
+              value={form.rewardType}
+              onChange={(e) => setForm({ ...form, rewardType: e.target.value as 'DISCOUNT' | 'PRO_DAYS' })}
+            >
+              <option value="PRO_DAYS">Market Pro Trial (Rp 0 Cost)</option>
+              <option value="DISCOUNT">Fee Discount / Bonus Credits</option>
             </select>
           </label>
           <label>
@@ -271,17 +310,26 @@ export function AdminPromosPanel() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
           <label>
-            Min Top-Up (IDR)
+            Min Amount (IDR)
             <input type="number" min={10000} step={10000} value={form.minAmount} onChange={(e) => setForm({ ...form, minAmount: e.target.value })} />
           </label>
-          <label>
-            Member Bonus (%)
-            <input type="number" min={0} max={50} step={0.5} value={form.bonusPercent} onChange={(e) => setForm({ ...form, bonusPercent: e.target.value })} />
-          </label>
-          <label>
-            Max Bonus Cap (IDR)
-            <input type="number" min={0} step={1000} value={form.maxBonus} onChange={(e) => setForm({ ...form, maxBonus: e.target.value })} />
-          </label>
+          {form.rewardType === 'PRO_DAYS' ? (
+            <label>
+              Market Pro Days
+              <input type="number" min={1} max={90} value={form.rewardDays} onChange={(e) => setForm({ ...form, rewardDays: e.target.value })} />
+            </label>
+          ) : (
+            <>
+              <label>
+                Member Bonus (%)
+                <input type="number" min={0} max={50} step={0.5} value={form.bonusPercent} onChange={(e) => setForm({ ...form, bonusPercent: e.target.value })} />
+              </label>
+              <label>
+                Max Bonus Cap (IDR)
+                <input type="number" min={0} step={1000} value={form.maxBonus} onChange={(e) => setForm({ ...form, maxBonus: e.target.value })} />
+              </label>
+            </>
+          )}
           <label>
             Uses / User
             <input type="number" min={1} max={50} value={form.maxUsesPerUser} onChange={(e) => setForm({ ...form, maxUsesPerUser: e.target.value })} />
@@ -392,7 +440,10 @@ export function AdminPromosPanel() {
                 <small style={{ opacity: 0.75 }}>({p.kind}{p.auto_apply ? ' · Auto' : ''})</small>
               </strong>
               <small>
-                Min {idr(p.min_amount)} · Bonus {p.bonus_percent}% (cap {idr(p.max_bonus)})
+                Min {idr(p.min_amount)} ·{' '}
+                {p.reward_type === 'PRO_DAYS'
+                  ? `+${p.reward_days ?? 0} days Market Pro (Rp 0 cost)`
+                  : `Bonus ${p.bonus_percent}% (cap ${idr(p.max_bonus)})`}
                 {p.partnerUsername ? ` · Partner @${p.partnerUsername} (+${idr(p.partner_bounty)})` : ''}
               </small>
               <small style={{ opacity: 0.8 }}>

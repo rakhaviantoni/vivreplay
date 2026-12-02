@@ -82,7 +82,7 @@ export function MarketCheckout(){
   const [applyCredits,setApplyCredits]=useState(false);
   const [promoCodeInput,setPromoCodeInput]=useState('');
   const [promoApplying,setPromoApplying]=useState(false);
-  const [promoPreview,setPromoPreview]=useState<{eligible:boolean;code:string|null;bonusAmount:number;partnerName?:string|null;reason?:string}|null>(null);
+  const [promoPreview,setPromoPreview]=useState<{eligible:boolean;code:string|null;rewardType?:'DISCOUNT'|'PRO_DAYS';rewardDays?:number;bonusAmount:number;partnerName?:string|null;reason?:string}|null>(null);
   useEffect(()=>{
     if(!account)return;
     fetch('/api/market/credits',{cache:'no-store'}).then(r=>(r.ok?r.json():null) as Promise<{balance?:number}|null>).then(d=>{if(d&&typeof d.balance==='number')setCreditBalance(d.balance)}).catch(()=>undefined);
@@ -335,7 +335,7 @@ export function MarketCheckout(){
             <input style={{flex:1,minHeight:'36px',padding:'6px 10px',border:'1px solid var(--line)',borderRadius:'7px',background:'var(--surface-raised)',color:'var(--ink)',fontSize:'13px'}} placeholder={t('Promo or referral code (optional)','Kode promo atau referral (opsional)')} value={promoCodeInput} onChange={event=>setPromoCodeInput(event.target.value.toUpperCase())}/>
             <button type="button" className="button secondary" disabled={promoApplying} onClick={()=>void applyCheckoutPromo(promoCodeInput)}>{promoApplying?t('Checking…','Cek…'):t('Apply','Pakai')}</button>
           </div>
-          {promoPreview?.eligible&&<small style={{color:'#24724b',fontWeight:600}}>{t(`Service fee discount −${formatMoney(promoDiscount,listing.currency)} (${promoPreview.code})`,`Diskon biaya layanan −${formatMoney(promoDiscount,listing.currency)} (${promoPreview.code})`)}</small>}
+          {promoPreview?.eligible&&<small style={{color:'#24724b',fontWeight:600}}>{promoPreview.rewardType==='PRO_DAYS'&&promoPreview.rewardDays?t(`+${promoPreview.rewardDays} days Market Pro included (${promoPreview.code})`,`+${promoPreview.rewardDays} hari Market Pro (${promoPreview.code})`):t(`Service fee discount −${formatMoney(promoDiscount,listing.currency)} (${promoPreview.code})`,`Diskon biaya layanan −${formatMoney(promoDiscount,listing.currency)} (${promoPreview.code})`)}</small>}
           {promoPreview&&!promoPreview.eligible&&promoPreview.reason&&<small style={{color:'var(--muted)'}}>{promoPreview.reason}</small>}
         </div>
         <details className="checkout-fee-details"><summary>{t('How the service fee is calculated','Cara menghitung biaya layanan')}</summary><p>{t(`The fee is ${buyerServiceFeePercent}% of the ${hasMixedItems?'item':hasSealedProducts?'product':'card'} subtotal, with a ${formatMoney(buyerFeeMinimum,'IDR')} minimum and a cap of ${formatMoney(buyerFeeCap,'IDR')} for this subtotal. Delivery is separate.`,`Biaya sebesar ${buyerServiceFeePercent}% dari subtotal ${hasMixedItems?'item':hasSealedProducts?'produk':'kartu'}, minimum ${formatMoney(buyerFeeMinimum,'IDR')} dan maksimal ${formatMoney(buyerFeeCap,'IDR')} untuk subtotal ini. Ongkir dihitung terpisah.`)}</p><MarketBuyerFeeCapTable locale={locale==='ID'?'id':'en'} minimum={buyerFeeMinimum} className="checkout-fee-cap-table"/></details>

@@ -197,7 +197,7 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
   const [pendingTopupAmount,setPendingTopupAmount]=useState<number|null>(null);
   const [promoCodeInput,setPromoCodeInput]=useState('');
   const [promoApplying,setPromoApplying]=useState(false);
-  const [promoPreview,setPromoPreview]=useState<{eligible:boolean;code:string|null;title:string|null;partnerName:string|null;bonusAmount:number;reason?:string}|null>(null);
+  const [promoPreview,setPromoPreview]=useState<{eligible:boolean;code:string|null;title:string|null;rewardType?:'DISCOUNT'|'PRO_DAYS';rewardDays?:number;partnerName:string|null;bonusAmount:number;reason?:string}|null>(null);
   const [creditPaymentView,setCreditPaymentView]=useState<QuickProPaymentView|null>(null);
   const [creditPaymentError,setCreditPaymentError]=useState('');
   const [copiedCreditPaymentNo,setCopiedCreditPaymentNo]=useState(false);
@@ -514,7 +514,7 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
             <input style={{flex:1,minHeight:'36px',padding:'6px 10px',border:'1px solid var(--line)',borderRadius:'7px',background:'var(--surface-raised)',color:'var(--ink)',fontSize:'12px'}} placeholder={t('Promo or referral code (optional)','Kode promo atau referral (opsional)')} value={promoCodeInput} onChange={event=>setPromoCodeInput(event.target.value.toUpperCase())}/>
             <button type="button" className="market-quick-secondary" disabled={promoApplying} onClick={()=>void checkTopupPromo(pendingTopupAmount,promoCodeInput)}>{promoApplying?t('Checking…','Cek…'):t('Apply','Pakai')}</button>
           </div>
-          {promoPreview?.eligible&&<small style={{color:'#24724b',fontWeight:650}}>{t(`+${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promoPreview.bonusAmount)} bonus credits (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`, `+${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promoPreview.bonusAmount)} bonus kredit (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`)}</small>}
+          {promoPreview?.eligible&&<small style={{color:'#24724b',fontWeight:650}}>{promoPreview.rewardType==='PRO_DAYS'&&promoPreview.rewardDays?t(`+${promoPreview.rewardDays} days Market Pro (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`,`+${promoPreview.rewardDays} hari Market Pro (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`):t(`+${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promoPreview.bonusAmount)} bonus credits (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`, `+${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promoPreview.bonusAmount)} bonus kredit (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`)}</small>}
           {promoPreview&&!promoPreview.eligible&&promoPreview.reason&&<small style={{color:'var(--muted)'}}>{promoPreview.reason}</small>}
         </div>
         <MarketPaymentMethodPicker layout="compact" locale={locale} options={proPaymentOptions} unavailableReason={proPlan?.paymentChannelStatus} amount={pendingTopupAmount} selectedMethod={proPayment.method} selectedChannel={proPayment.channel} loading={proPaymentLoading} onChange={(method,channel)=>setProPayment({method,channel})}/>
