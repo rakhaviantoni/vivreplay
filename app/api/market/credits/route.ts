@@ -18,8 +18,32 @@ const patchSchema=z.object({
 export async function GET(){
   try{
     const profile=await user();
-    const wallet=await getCreditWallet(db(),profile.id);
-    return Response.json({...wallet,packages:CREDIT_TOPUP_PACKAGES},{headers:{'Cache-Control':'private, no-store'}});
+    const database=db();
+    const [wallet,pendingRows]=await Promise.all([
+      getCreditWallet(database,profile.id),
+      database.prepare(`SELECT id,amount,currency,status,payment_id AS paymentId,details,created_at AS createdAt,expires_at AS expiresAt
+        FROM checkout_orders
+        WHERE buyer_id=? AND kind='CREDITS' AND status='PENDING_PAYMENT'
+          AND (expires_at IS NULL OR expires_at > datetime('now'))
+        ORDER BY created_at DESC LIMIT 10`).bind(profile.id).all<{id:string;amount:number;currency:string;status:string;paymentId:string|null;details:string|null;createdAt:string;expiresAt:string|null}>(),
+    ]);
+    const pendingOrders=(pendingRows.results??[]).map(row=>{
+      let details:Record<string,unknown>={};
+      try{details=JSON.parse(row.details??'{}') as Record<string,unknown>}catch{}
+      return {
+        id:row.id,
+        amount:Number(row.amount),
+        currency:row.currency||'IDR',
+        status:row.status,
+        paymentCreated:Boolean(row.paymentId&&!row.paymentId.startsWith('CREATING:')),
+        paymentMethod:typeof details.ipaymuPaymentMethod==='string'?details.ipaymuPaymentMethod:typeof details.ipaymuSelectedMethod==='string'?details.ipaymuSelectedMethod:null,
+        paymentChannel:typeof details.ipaymuPaymentChannel==='string'?details.ipaymuPaymentChannel:typeof details.ipaymuSelectedChannel==='string'?details.ipaymuSelectedChannel:null,
+        paymentName:typeof details.ipaymuPaymentName==='string'?details.ipaymuPaymentName:typeof details.ipaymuSelectedName==='string'?details.ipaymuSelectedName:null,
+        createdAt:row.createdAt,
+        expiresAt:row.expiresAt,
+      };
+    });
+    return Response.json({...wallet,pendingOrders,packages:CREDIT_TOPUP_PACKAGES},{headers:{'Cache-Control':'private, no-store'}});
   }catch(error){
     return errorResponse(error);
   }

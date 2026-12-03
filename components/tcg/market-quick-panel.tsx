@@ -207,6 +207,8 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
   const [promoModalOpen,setPromoModalOpen]=useState(false);
   const [creditPaymentView,setCreditPaymentView]=useState<QuickProPaymentView|null>(null);
   const [creditPaymentError,setCreditPaymentError]=useState('');
+  const [pendingCreditOrders,setPendingCreditOrders]=useState<Array<{id:string;amount:number;currency:string;status:string;paymentCreated:boolean;paymentMethod:string|null;paymentChannel:string|null;paymentName:string|null;createdAt:string;expiresAt:string|null}>>([]);
+  const [resumingCreditOrderId,setResumingCreditOrderId]=useState<string|null>(null);
   const [copiedCreditPaymentNo,setCopiedCreditPaymentNo]=useState(false);
   const [creditAutoRenewSaving,setCreditAutoRenewSaving]=useState(false);
   const [creditProPaying,setCreditProPaying]=useState(false);
@@ -241,7 +243,7 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
   },[profile.display_name,profile.phone]);
   const loadShipping=async()=>{try{const origin=await fetchShippingOrigin();applyShippingOrigin(origin);setShippingLoadError('');return true}catch(error){setShipping(null);setShippingLoadError(error instanceof Error?error.message:'Could not load the delivery address.');return false}};
   const loadPayoutAccounts=async()=>{try{const [value,summary]=await Promise.all([api<{accounts:typeof payoutAccounts}>('/api/profile/bank-accounts'),api<QuickPayoutSummary>('/api/profile/payouts')]);const accounts=value.accounts??[];setPayoutAccounts(accounts);setPayoutSummary(summary);setPayoutBankAccountId(current=>accounts.some(account=>account.id===current)?current:summary.defaultBankAccountId??accounts.find(account=>account.isDefault)?.id??accounts[0]?.id??'');setPayoutAmount(String(summary.available))}catch{setPayoutAccounts([]);setPayoutSummary(null)}};
-  const loadCredits=useCallback(async()=>{setCreditsLoading(true);try{const data=await api<{balance:number;balanceUsd?:number;autoRenewPro:boolean;ledger:Array<{id:string;delta?:number;amount?:number;currency?:'IDR'|'USD';description:string;createdAt:string}>}>('/api/market/credits');setCreditBalance(Number(data.balance??0));setCreditBalanceUsd(Number(data.balanceUsd??0));setCreditAutoRenew(Boolean(data.autoRenewPro));setCreditLedger(Array.isArray(data.ledger)?data.ledger:[])}catch{setCreditLedger([])}finally{setCreditsLoading(false)}},[]);
+  const loadCredits=useCallback(async()=>{setCreditsLoading(true);try{const data=await api<{balance:number;balanceUsd?:number;autoRenewPro:boolean;ledger:Array<{id:string;delta?:number;amount?:number;currency?:'IDR'|'USD';description:string;createdAt:string}>;pendingOrders?:typeof pendingCreditOrders}>('/api/market/credits');setCreditBalance(Number(data.balance??0));setCreditBalanceUsd(Number(data.balanceUsd??0));setCreditAutoRenew(Boolean(data.autoRenewPro));setCreditLedger(Array.isArray(data.ledger)?data.ledger:[]);setPendingCreditOrders(Array.isArray(data.pendingOrders)?data.pendingOrders:[])}catch{setCreditLedger([]);setPendingCreditOrders([])}finally{setCreditsLoading(false)}},[]);
   useEffect(()=>{void loadCredits()},[loadCredits,profile.id]);
   useEffect(()=>{
     let active=true;
@@ -355,6 +357,7 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
     void checkTopupPromo(pendingTopupAmount,promoCodeInput||undefined);
   },[pendingTopupAmount,checkTopupPromo]);
   const startCreditTopup=async(amount:number)=>{if(!phone.trim()){setTab('account');toast.error(t('Add your phone number in Account to continue.','Tambahkan nomor telepon di bagian Akun untuk melanjutkan.'));return}setCreditTopupAmount(amount);setCreditPaymentError('');try{const res=await api<{id:string}>('/api/market/credits',{amount,paymentMethod:proPayment.method,paymentChannel:proPayment.channel,...(promoPreview?.eligible&&promoPreview.code?{promoCode:promoPreview.code}:{})},'POST');const instRes=await fetch(`/api/checkout/order/${encodeURIComponent(res.id)}/instrument`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({paymentMethod:proPayment.method,paymentChannel:proPayment.channel})});const instJson=await instRes.json() as {error?:string};if(!instRes.ok)throw new Error(instJson.error??t('Payment could not be started.','Pembayaran tidak dapat dimulai.'));const orderRes=await fetch(`/api/checkout/order/${encodeURIComponent(res.id)}`,{cache:'no-store',headers:{'Cache-Control':'no-cache'}});const order=await orderRes.json() as QuickProPaymentView&{error?:string};if(!orderRes.ok)throw new Error(order.error??t('Payment details could not be loaded.','Detail pembayaran tidak dapat dimuat.'));setCreditPaymentView(order);setPendingTopupAmount(null);setPromoCodeInput('');setPromoPreview(null);void loadCredits()}catch(error){const message=error instanceof Error?error.message:t('Could not start credit top-up','Tidak dapat memulai isi ulang kredit');setCreditPaymentError(message);toast.error(message)}finally{setCreditTopupAmount(null)}};
+  const resumePendingCreditOrder=async(pendingOrder:(typeof pendingCreditOrders)[number])=>{setResumingCreditOrderId(pendingOrder.id);setCreditPaymentError('');try{if(!pendingOrder.paymentCreated){const instRes=await fetch(`/api/checkout/order/${encodeURIComponent(pendingOrder.id)}/instrument`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({paymentMethod:pendingOrder.paymentMethod??proPayment.method,paymentChannel:pendingOrder.paymentChannel??proPayment.channel})});const instJson=await instRes.json() as {error?:string};if(!instRes.ok)throw new Error(instJson.error??t('Payment could not be started.','Pembayaran tidak dapat dimulai.'))}const orderRes=await fetch(`/api/checkout/order/${encodeURIComponent(pendingOrder.id)}`,{cache:'no-store',headers:{'Cache-Control':'no-cache'}});const order=await orderRes.json() as QuickProPaymentView&{error?:string};if(!orderRes.ok)throw new Error(order.error??t('Payment details could not be loaded.','Detail pembayaran tidak dapat dimuat.'));setCreditPaymentView(order);setPendingTopupAmount(null);void loadCredits()}catch(error){toast.error(error instanceof Error?error.message:t('Could not load payment details','Detail pembayaran tidak dapat dimuat'))}finally{setResumingCreditOrderId(null)}};
   const payProWithCredits=async()=>{setCreditProPaying(true);try{await api<{paid?:boolean}>('/api/checkout/pro',{billingPeriod:selectedProPeriod,introOffer:selectedProPeriod==='monthly'&&Boolean(proPlan?.introOffer),payWithCredits:true},'POST');await Promise.all([onSaved(),loadCredits()]);setConfirmingPro(false);toast.success(t('Market Pro activated with VivrePlay Credits!','Market Pro diaktifkan dengan Kredit VivrePlay!'))}catch(error){toast.error(error instanceof Error?error.message:t('Could not pay with Credits','Tidak dapat membayar dengan Kredit'))}finally{setCreditProPaying(false)}};
   const startUsdCreditTopup=async(amountCents:number)=>{setPolarTopupLoading(amountCents);setCreditPaymentError('');try{const res=await api<{checkoutUrl?:string}>('/api/checkout/polar',{kind:'CREDITS',amountCents,paymentMethod:'polar'},'POST');if(res.checkoutUrl){window.open(res.checkoutUrl,'_blank','noopener,noreferrer');toast.success(t('Opened USD checkout in a new tab.','Checkout USD dibuka di tab baru.'))}}catch(error){const msg=error instanceof Error?error.message:t('Could not start USD checkout','Tidak dapat memulai checkout USD');setCreditPaymentError(msg);toast.error(msg)}finally{setPolarTopupLoading(null)}};
   const startUsdProCheckout=async(paymentMethod:'polar'|'credits')=>{setPolarProLoading(true);try{const res=await api<{checkoutUrl?:string;paidWithCredits?:boolean}>('/api/checkout/polar',{kind:'PRO',proBillingCycle:selectedProPeriod==='yearly'?'annual':'monthly',paymentMethod},'POST');if(res.paidWithCredits){await Promise.all([onSaved(),loadCredits()]);toast.success(t('Market Pro activated with USD Credits!','Market Pro diaktifkan dengan Kredit USD!'));return}if(res.checkoutUrl){window.open(res.checkoutUrl,'_blank','noopener,noreferrer');toast.success(t('Opened USD checkout in a new tab.','Checkout USD dibuka di tab baru.'))}}catch(error){toast.error(error instanceof Error?error.message:t('Could not start USD Pro checkout','Tidak dapat memulai checkout Pro USD'))}finally{setPolarProLoading(false)}};
@@ -640,6 +643,26 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
         </div>
         <span className={`market-credits-autorenew-pill${creditAutoRenew?' is-on':''}`}>{creditAutoRenew?t('On','Aktif'):t('Off','Nonaktif')}</span>
       </label>
+      {pendingCreditOrders.length>0&&!creditPaymentView&&(
+        <div className="market-membership-history">
+          <h3>{t('Pending top-up payments','Pembayaran isi ulang tertunda')}</h3>
+          <div className="market-membership-history-list">
+            {pendingCreditOrders.map(order=>(
+              <article className="market-membership-history-row" key={order.id}>
+                <span>
+                  <strong>{t('VivrePlay Credits','Kredit VivrePlay')}</strong>
+                  <small>{new Date(order.createdAt.replace(' ','T')+'Z').toLocaleDateString(locale==='ID'?'id-ID':'en-US',{month:'short',day:'numeric'})}</small>
+                </span>
+                <b>{t('Awaiting payment','Menunggu pembayaran')}</b>
+                <strong>{new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:order.currency||'IDR',maximumFractionDigits:0}).format(order.amount)}</strong>
+                <button type="button" className="market-quick-secondary" disabled={resumingCreditOrderId===order.id} onClick={()=>void resumePendingCreditOrder(order)}>
+                  {resumingCreditOrderId===order.id?t('Loading…','Memuat…'):order.paymentCreated?t('View payment','Lihat pembayaran'):t('Continue','Lanjutkan')}
+                </button>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="market-payout-history">
         <strong>{t('Recent credit activity','Riwayat kredit terbaru')}</strong>
         {creditLedger.length?creditLedger.slice(0,6).map(entry=>{
