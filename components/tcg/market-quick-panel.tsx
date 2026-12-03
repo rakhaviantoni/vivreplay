@@ -23,6 +23,7 @@ import {VivreQrisCard,VivrePaymentDetailsSkeleton,VivrePaymentCountdown} from '.
 import {WishlistTab} from './vault/tabs/wishlist-tab';
 import {formatDeliveryAddress} from '@/lib/market/address-format';
 import {MarketActivityEmpty} from './vault/tabs/market-activity-state';
+import {PayoutChannelLogo,PayoutChannelPicker} from './payout-channel-picker';
 import {PhoneInput} from '@/components/tcg/phone-input';
 import {MARKET_PRO_SHIPPING_VOUCHER_MIN_SUBTOTAL} from '@/lib/market/policy';
 import {MapPicker} from './map-picker';
@@ -158,9 +159,12 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
     {method:'BANK_TRANSFER',channel:'BNIAIDJA',name:'Bank CIMB Niaga'},
     {method:'BANK_TRANSFER',channel:'BBBAIDJA',name:'Bank Permata'},
     {method:'BANK_TRANSFER',channel:'BDINIDJA',name:'Bank Danamon'},
-    {method:'BANK_TRANSFER',channel:'SEABIDJ1',name:'SeaBank Indonesia'},
-    {method:'BANK_TRANSFER',channel:'JAGBIDJA',name:'Bank Jago'},
-    {method:'BANK_TRANSFER',channel:'BTPNIDJA',name:'Bank BTPN / Jenius'},
+    {method:'BANK_TRANSFER',channel:'SSPIIDJA',name:'SeaBank Indonesia'},
+    {method:'BANK_TRANSFER',channel:'ATOSIDJ1',name:'Bank Jago'},
+    {method:'BANK_TRANSFER',channel:'BBLUIDJA',name:'Bank Digital BCA (Blu)'},
+    {method:'BANK_TRANSFER',channel:'SUNIIDJA',name:'Bank BTPN / Jenius'},
+    {method:'BANK_TRANSFER',channel:'FAMAIDJ1',name:'Superbank'},
+    {method:'BANK_TRANSFER',channel:'HRDAIDJ1',name:'Allo Bank'},
     {method:'EWALLET',channel:'OVO',name:'OVO'},
     {method:'EWALLET',channel:'DANA',name:'DANA'},
     {method:'EWALLET',channel:'GOPAY',name:'GoPay'},
@@ -473,13 +477,13 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
         <button type="button" className="market-profile-quick-edit-link" onClick={()=>{setPayoutDraft({id:'',bankName:'',bankCode:'',payoutMethod:'BANK_TRANSFER',accountHolder:String(profile.display_name??''),accountNumber:'',verified:false,inquiryId:'',makeDefault:payoutAccounts.length===0});setPayoutEditing(true)}}><Plus size={15}/>{t('Add account','Tambah rekening')}</button>
       </div>
       {payoutAccounts.length?<div className="market-payout-account-list">{payoutAccounts.map(account=><article className="market-payout-account-row" key={account.id}>
-        <Wallet size={17}/><div><strong>{account.bankName}</strong><small>{account.accountHolder} | •••• {account.lastFour}{account.verified?` · ${t('Verified','Terverifikasi')}`:''}</small></div>
+        <PayoutChannelLogo channel={account.bankCode} name={account.bankName} method={account.payoutMethod??'BANK_TRANSFER'} size={24}/><div><strong>{account.bankName}</strong><small>{account.accountHolder} | •••• {account.lastFour}{account.verified?` · ${t('Verified','Terverifikasi')}`:''}</small></div>
         {account.isDefault?<span className="market-payout-default">{t('Default','Utama')}</span>:<button type="button" className="market-profile-quick-edit-link" onClick={async()=>{try{await api('/api/profile/bank-accounts',{id:account.id},'PATCH');await loadPayoutAccounts()}catch(error){toast.error(error instanceof Error?error.message:t('Could not update account','Rekening tidak dapat diperbarui'))}}}>{t('Set default','Jadikan utama')}</button>}
         <button type="button" className="market-quick-vault-edit" aria-label={t('Edit payout account','Ubah rekening pencairan')} onClick={()=>{setPayoutDraft({id:account.id,bankName:account.bankName,bankCode:account.bankCode??'',payoutMethod:account.payoutMethod??'BANK_TRANSFER',accountHolder:account.accountHolder,accountNumber:'',verified:Boolean(account.verified),inquiryId:'',makeDefault:account.isDefault});setPayoutEditing(true)}}><Pencil size={15}/></button>
       </article>)}</div>:!payoutEditing?<MarketActivityEmpty title={t('No payout account','Belum ada rekening')} description={t('Add a bank account to receive sales payouts.','Tambahkan rekening bank untuk menerima hasil penjualan.')} action={<button type="button" className="market-activity-empty-action" onClick={()=>{setPayoutDraft({id:'',bankName:'',bankCode:'',payoutMethod:'BANK_TRANSFER',accountHolder:String(profile.display_name??''),accountNumber:'',verified:false,inquiryId:'',makeDefault:true});setPayoutEditing(true)}}><Plus size={14}/>{t('Add bank account','Tambah rekening bank')}</button>}/>:null}
       {payoutEditing&&<form className="market-quick-profile-form market-payout-quick-form" onSubmit={event=>void savePayout(event)}>
         <label>{t('Bank / e-wallet','Bank / e-wallet')}
-          <Select value={payoutDraft.bankCode||undefined} onValueChange={code=>{if(code==='OTHER'){setPayoutDraft(current=>({...current,bankCode:'OTHER',bankName:'',verified:false,inquiryId:''}));return}const match=payoutChannels.find(c=>c.channel===code);if(match)setPayoutDraft(current=>({...current,bankCode:match.channel,bankName:match.name,payoutMethod:match.method,verified:false,inquiryId:''}))}}><SelectTrigger><SelectValue placeholder={t('Select bank or e-wallet','Pilih bank atau e-wallet')}/></SelectTrigger><SelectContent>{payoutChannels.map(ch=><SelectItem key={ch.channel} value={ch.channel}>{ch.name}{ch.method==='EWALLET'?' (E-Wallet)':''}</SelectItem>)}<SelectItem value="OTHER">{t('Other','Lainnya')}</SelectItem></SelectContent></Select>
+          <PayoutChannelPicker channels={payoutChannels} value={payoutDraft.bankCode} locale={locale} onSelect={code=>{if(code==='OTHER'){setPayoutDraft(current=>({...current,bankCode:'OTHER',bankName:'',verified:false,inquiryId:''}));return}const match=payoutChannels.find(c=>c.channel===code);if(match)setPayoutDraft(current=>({...current,bankCode:match.channel,bankName:match.name,payoutMethod:match.method,verified:false,inquiryId:''}))}}/>
           {payoutDraft.bankCode==='OTHER'&&<input required minLength={2} maxLength={80} placeholder={t('Enter bank name','Masukkan nama bank')} value={payoutDraft.bankName} onChange={event=>setPayoutDraft({...payoutDraft,bankName:event.target.value,verified:false,inquiryId:''})}/>}
         </label>
         <label className="market-payout-number-field">{t('Account number','Nomor rekening')}
