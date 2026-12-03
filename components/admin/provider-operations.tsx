@@ -5,7 +5,7 @@ import {ArrowClockwiseIcon as Refresh,ArrowSquareOutIcon as ExternalLink,Warning
 import {formatMoney} from '@/packages/domain';
 import {AdminLoadingSkeleton} from '@/components/admin/admin-loading-skeleton';
 
-type Operations={generatedAt:string;settings:{ipaymuWarningBalance:number};ipaymu:{available:boolean;current:{merchantBalance:number;memberBalance:number;mode:string;checkedAt:string}|null;error:string|null;history:Array<{balance:number;mode:string;recordedAt:string}>};biteship:{balanceAvailable:boolean;historyAvailable:boolean;shipmentIssues:number;paidOrdersAwaitingShipment:number;daily:Array<{day:string;shipments:number;reportedCost:number}>};market:{orders:number;volume:number;unsuccessful:number}};
+type Operations={generatedAt:string;settings:{ipaymuWarningBalance:number};ipaymu:{available:boolean;current:{merchantBalance:number;memberBalance:number;mode:string;checkedAt:string}|null;pendingPayouts?:number;error:string|null;history:Array<{balance:number;mode:string;recordedAt:string}>};biteship:{balanceAvailable:boolean;historyAvailable:boolean;shipmentIssues:number;paidOrdersAwaitingShipment:number;daily:Array<{day:string;shipments:number;reportedCost:number}>};market:{orders:number;volume:number;unsuccessful:number}};
 const money=(value:number)=>formatMoney(value,'IDR');
 const dateTime=(value:string)=>new Intl.DateTimeFormat('en-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'}).format(new Date(value));
 
@@ -25,8 +25,11 @@ export function ProviderOperations(){
   },[]);
   useEffect(()=>{const initial=window.setTimeout(()=>void load(),0);const interval=window.setInterval(()=>{if(document.visibilityState==='visible')void load(true)},5*60_000);return()=>{window.clearTimeout(initial);window.clearInterval(interval)}},[load]);
   const save=async()=>{const value=Number(threshold);if(!Number.isSafeInteger(value)||value<0){setError('Enter a valid balance threshold.');return}setSaving(true);setSaved(false);try{const response=await fetch('/api/admin/operations',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({ipaymuWarningBalance:value})});const result=await response.json() as {error?:string};if(!response.ok)throw new Error(result.error||'Threshold could not be saved.');setSaved(true);await load(true)}catch(cause){setError(cause instanceof Error?cause.message:'Threshold could not be saved.')}finally{setSaving(false)}};
-  const lowBalance=Boolean(data?.ipaymu.current&&data.ipaymu.current.merchantBalance<=data.settings.ipaymuWarningBalance);
+  const pendingPayouts=data?.ipaymu.pendingPayouts??0;
+  const requiredPayoutCoverage=pendingPayouts+(data?.settings.ipaymuWarningBalance??0);
+  const lowBalance=Boolean(data?.ipaymu.current&&data.ipaymu.current.merchantBalance<requiredPayoutCoverage);
   const latestBalance=data?.ipaymu.current?.merchantBalance;
+  const pendingSettlement=data?.ipaymu.current?.memberBalance??0;
   const chart=data?.biteship.daily??[];
   const peak=Math.max(1,...chart.map(point=>point.reportedCost));
   const balanceHistory=data?.ipaymu.history??[];
@@ -36,7 +39,7 @@ export function ProviderOperations(){
     {error&&<p className="admin-error" role="alert">{error}</p>}
     {loading&&!data?<AdminLoadingSkeleton variant="operations"/>:data&&<>
       <section className="provider-operation-cards" aria-label="Provider status">
-        <article className={`provider-operation-card${lowBalance?' is-warning':''}`}><header><span><Card size={18}/> Xenithpay</span><b className={data.ipaymu.available?'is-ready':'is-unavailable'}>{data.ipaymu.available?'Connected':'Unavailable'}</b></header><strong>{latestBalance===undefined?'—':money(latestBalance)}</strong><p>{data.ipaymu.current?`${data.ipaymu.current.mode==='sandbox'?'Sandbox':'Production'} balance, checked ${dateTime(data.ipaymu.current.checkedAt)}`:'Live balance is not available.'}</p>{lowBalance&&<div className="provider-operation-alert"><Warning size={16}/><span>Balance is below your warning level.</span></div>}{data.ipaymu.error&&<small className="provider-operation-note">{data.ipaymu.error}</small>}</article>
+        <article className={`provider-operation-card${lowBalance?' is-warning':''}`}><header><span><Card size={18}/> Xenithpay</span><b className={data.ipaymu.available?'is-ready':'is-unavailable'}>{data.ipaymu.available?'Connected':'Unavailable'}</b></header><strong>{latestBalance===undefined?'-':money(latestBalance)}</strong><p>{data.ipaymu.current?`${data.ipaymu.current.mode==='sandbox'?'Sandbox':'Production'} settled balance (${money(pendingSettlement)} pending, ${money(pendingPayouts)} queued payouts). Checked ${dateTime(data.ipaymu.current.checkedAt)}.`:'Live balance is not available.'}</p>{lowBalance&&<div className="provider-operation-alert"><Warning size={16}/><span>Settled balance is below queued payouts plus your operational reserve ({money(requiredPayoutCoverage)}).</span></div>}{data.ipaymu.error&&<small className="provider-operation-note">{data.ipaymu.error}</small>}</article>
         <article className="provider-operation-card"><header><span><Truck size={18}/> Biteship</span><a href="https://dashboard.biteship.com/" target="_blank" rel="noreferrer">Open dashboard <ExternalLink size={13}/></a></header><strong>{data.biteship.balanceAvailable?'Live balance connected':'Balance check unavailable'}</strong><p>Biteship has not published a balance endpoint for this integration. Shipment activity is monitored here.</p></article>
       </section>
       <section className="provider-operation-grid">
@@ -45,7 +48,7 @@ export function ProviderOperations(){
       </section>
       <section className="provider-operation-grid provider-operation-lower">
         <article className="provider-operation-panel"><header><div><h2>Needs attention</h2><p>Orders that may need a follow-up</p></div><Warning size={19}/></header><dl><div><dt>Paid, shipment not arranged</dt><dd>{data.biteship.paidOrdersAwaitingShipment}</dd></div><div><dt>Failed or returned shipments</dt><dd>{data.biteship.shipmentIssues}</dd></div><div><dt>Unsuccessful payments, 30 days</dt><dd>{data.market.unsuccessful}</dd></div></dl></article>
-        <article className="provider-operation-panel"><header><div><h2>Xenithpay warning level</h2><p>Show an alert when the merchant balance falls below this amount.</p></div><Check size={19}/></header><label className="provider-threshold-field"><span>Warning balance</span><span><b>IDR</b><input inputMode="numeric" type="number" min="0" step="50000" value={threshold} onChange={event=>{setThreshold(event.target.value);setSaved(false)}}/></span></label><button type="button" className="admin-refresh" disabled={saving} onClick={()=>void save()}>{saving?'Saving…':'Save level'}</button>{saved&&<small className="provider-threshold-saved">Saved</small>}</article>
+        <article className="provider-operation-panel"><header><div><h2>Xenithpay payout reserve</h2><p>Alert when settled balance falls below queued seller payouts plus this operational reserve (Pro, Credits, Checkout margin).</p></div><Check size={19}/></header><label className="provider-threshold-field"><span>Operational reserve</span><span><b>IDR</b><input inputMode="numeric" type="number" min="0" step="50000" value={threshold} onChange={event=>{setThreshold(event.target.value);setSaved(false)}}/></span></label><button type="button" className="admin-refresh" disabled={saving} onClick={()=>void save()}>{saving?'Saving…':'Save reserve'}</button>{saved&&<small className="provider-threshold-saved">Saved</small>}</article>
       </section>
       <p className="provider-operation-updated">Updated {dateTime(data.generatedAt)}. This page refreshes every five minutes while open.</p>
     </>}

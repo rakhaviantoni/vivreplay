@@ -15,7 +15,7 @@ export async function GET(){
     const database=db();
     const settingsRow=await database.prepare('SELECT value FROM app_settings WHERE key=?').bind(SETTINGS_KEY).first<{value:string}>();
     const settings=parseSettings(settingsRow?.value);
-    const [recentOrders,shippingIssues,unshipped,shippingTrend,balanceHistory]=await Promise.all([
+    const [recentOrders,shippingIssues,unshipped,shippingTrend,balanceHistory,pendingPayouts]=await Promise.all([
       database.prepare(`SELECT COUNT(*) AS orders,COALESCE(SUM(amount),0) AS volume,
         SUM(CASE WHEN status IN ('FAILED','EXPIRED') THEN 1 ELSE 0 END) AS unsuccessful
         FROM checkout_orders WHERE kind='MARKET' AND created_at>=datetime('now','-29 days')`).first<{orders:number;volume:number;unsuccessful:number}>(),
@@ -30,6 +30,7 @@ export async function GET(){
         GROUP BY substr(created_at,1,10) ORDER BY day`).all<{day:string;shipments:number;reportedCost:number}>(),
       database.prepare(`SELECT balance,mode,recorded_at AS recordedAt FROM provider_balance_snapshots
         WHERE provider='xenith' AND recorded_at>=datetime('now','-89 days') ORDER BY recorded_at`).all<{balance:number;mode:string;recordedAt:string}>(),
+      database.prepare(`SELECT COALESCE(SUM(amount),0) AS total FROM seller_payout_requests WHERE status IN ('REQUESTED','PROCESSING')`).first<{total:number}>(),
     ]);
     let balance:{merchantBalance:number;memberBalance:number;mode:string;checkedAt:string}|null=null;
     let balanceError:string|null=null;
@@ -51,7 +52,7 @@ export async function GET(){
     const now=new Date();
     for(let offset=29;offset>=0;offset--){const day=new Date(now.getTime()-offset*86_400_000).toISOString().slice(0,10);days.set(day,{day,shipments:0,reportedCost:0});}
     for(const row of shippingTrend.results){const day=days.get(row.day);if(day){day.shipments=row.shipments;day.reportedCost=row.reportedCost}}
-    const result={generatedAt:new Date().toISOString(),settings,ipaymu:{available:Boolean(balance),current:lastBalance,error:balanceError,history:balanceHistory.results},biteship:{balanceAvailable:false,historyAvailable:true,shipmentIssues:shippingIssues?.total??0,paidOrdersAwaitingShipment:unshipped?.total??0,daily:[...days.values()]},market:{orders:recentOrders?.orders??0,volume:recentOrders?.volume??0,unsuccessful:recentOrders?.unsuccessful??0}};
+    const result={generatedAt:new Date().toISOString(),settings,ipaymu:{available:Boolean(balance),current:lastBalance,pendingPayouts:Number(pendingPayouts?.total??0),error:balanceError,history:balanceHistory.results},biteship:{balanceAvailable:false,historyAvailable:true,shipmentIssues:shippingIssues?.total??0,paidOrdersAwaitingShipment:unshipped?.total??0,daily:[...days.values()]},market:{orders:recentOrders?.orders??0,volume:recentOrders?.volume??0,unsuccessful:recentOrders?.unsuccessful??0}};
     return Response.json(result,{headers:{'Cache-Control':'private, no-store'}});
   }catch(error){return errorResponse(error)}
 }
