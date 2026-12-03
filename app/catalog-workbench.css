@@ -1478,7 +1478,7 @@ html[data-theme=dark] .admin-catalog-game-tabs button .pokemon-logo-light{displa
 html[data-theme=dark] .admin-catalog-game-tabs button .pokemon-logo-dark{display:block}
 html[data-theme=dark] .pokemon-catalog-status-tabs button.active{border-color:#365867;background:#172d37;color:#eaf2eb}
 .admin-catalog-game-tabs button .pokemon-logo-navbar{display:block;width:112px;max-width:100%;max-height:30px;object-fit:contain}
-.pokemon-admin-filter-popover{z-index:10050!important;position:fixed!important;max-height:min(70vh,520px);overflow-y:auto}
+.pokemon-admin-filter-popover{z-index:12500!important;position:fixed!important;max-height:min(70vh,520px);overflow-y:auto}
 @media(max-width:1050px){.admin-catalog-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.pokemon-catalog-filters{grid-template-columns:minmax(220px,1fr) repeat(3,minmax(120px,150px))}}
 @media(max-width:760px){.admin-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-metric-coverage{grid-column:1/-1}.admin-catalog-game-tabs button{min-width:0;flex:1;padding-inline:10px}.admin-catalog-game-tabs{width:100%}.admin-catalog-game-tabs button img{max-width:104px;max-height:27px}.pokemon-catalog-filters{grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,1fr));gap:6px;padding:0 10px 10px}.pokemon-catalog-search{grid-column:1/-1}.pokemon-catalog-filters .filter-trigger{gap:4px;padding-inline:8px;font-size:10px}.pokemon-catalog-status-tabs button{padding-inline:8px}.pokemon-catalog-status-tabs{gap:3px}.pokemon-catalog-filter-summary{min-height:26px}}
 @media(max-width:420px){.pokemon-catalog-filters{grid-template-columns:1fr 1fr}.pokemon-catalog-search{grid-column:1/-1}.pokemon-catalog-filters .filter-menu:first-of-type{grid-column:1/-1}}
