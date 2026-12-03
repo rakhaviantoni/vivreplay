@@ -42,6 +42,21 @@ export interface PromoPreviewResult {
   reason?: string;
 }
 
+export interface AvailableTopupPromo {
+  code: string;
+  title: string;
+  rewardType: PromoRewardType;
+  rewardDays: number;
+  bonusPercent: number;
+  maxBonus: number;
+  minAmount: number;
+  firstTopupOnly: boolean;
+  endsAt: string | null;
+  eligible: boolean;
+  bonusAmount: number;
+  reason?: string;
+}
+
 let promoSchemaReady = false;
 
 export async function ensurePromoSchema(db: D1Database): Promise<void> {
@@ -232,6 +247,52 @@ async function grantProTrialDays(db: D1Database, profileId: string, days: number
     )
     .bind(Math.round(days), profileId)
     .run();
+}
+
+export async function listAvailableTopupPromos(
+  db: D1Database,
+  input: { profileId: string; amount?: number },
+): Promise<AvailableTopupPromo[]> {
+  await ensurePromoSchema(db);
+  const rows = await db
+    .prepare(
+      `SELECT * FROM credit_promo_codes
+       WHERE active = 1 AND kind = 'EVENT'
+       ORDER BY created_at DESC
+       LIMIT 25`,
+    )
+    .all<Record<string, unknown>>();
+  const promos: AvailableTopupPromo[] = [];
+  const checkAmount = Math.max(0, Math.round(Number(input.amount ?? 0)));
+  for (const row of rows.results ?? []) {
+    const promo = mapPromoRow(row);
+    const evalAmount = checkAmount > 0 ? checkAmount : promo.minAmount;
+    const verdict = await checkPromoEligibility(db, promo, input.profileId, evalAmount, 'topup');
+    if (!verdict.ok && (verdict.reason.includes('expired') || verdict.reason.includes('no longer active') || verdict.reason.includes('usage limit'))) {
+      continue;
+    }
+    const potentialBonus =
+      promo.rewardType === 'PRO_DAYS'
+        ? 0
+        : verdict.ok
+          ? verdict.bonusAmount
+          : computePromoBonus(Math.max(evalAmount, promo.minAmount), promo);
+    promos.push({
+      code: promo.code,
+      title: promo.title,
+      rewardType: promo.rewardType,
+      rewardDays: promo.rewardDays,
+      bonusPercent: promo.bonusPercent,
+      maxBonus: promo.maxBonus,
+      minAmount: promo.minAmount,
+      firstTopupOnly: promo.firstTopupOnly,
+      endsAt: promo.endsAt,
+      eligible: verdict.ok,
+      bonusAmount: potentialBonus,
+      ...(verdict.ok ? {} : { reason: verdict.reason }),
+    });
+  }
+  return promos;
 }
 
 export async function previewTopupPromo(

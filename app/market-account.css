@@ -595,6 +595,26 @@ html[data-theme='dark'] .market-profile-quick-tabs button.is-active{background:#
 .market-confirm-promo-row input:focus{outline:none;border-color:var(--accent)}
 .market-confirm-promo-ok{color:#20754a;font-size:11px;font-weight:700}
 .market-confirm-promo-err{color:var(--muted);font-size:11px}
+.market-confirm-promo-actions{display:flex;align-items:center;justify-content:flex-start}
+.market-confirm-promo-browse{display:inline-flex;align-items:center;gap:5px;padding:0;border:0;background:transparent;color:var(--accent);font-size:11.5px;font-weight:750;cursor:pointer}
+.market-confirm-promo-browse:hover{text-decoration:underline}
+.market-credits-bonus-banner{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid color-mix(in srgb,#2f9b67 30%,var(--line));border-radius:10px;background:color-mix(in srgb,#2f9b67 9%,var(--surface))}
+.market-credits-bonus-banner>div{display:grid;gap:2px;min-width:0}
+.market-credits-bonus-banner strong{color:#20754a;font-size:12px}
+.market-credits-bonus-banner small{color:var(--muted);font-size:11px;line-height:1.35}
+.market-credits-bonus-note{margin:0;color:var(--muted);font-size:11px;line-height:1.4}
+.market-credits-topup-bonus{color:#20754a!important;font-weight:750!important}
+.market-promo-modal{max-width:440px!important}
+.market-promo-modal-list{display:grid;gap:8px;max-height:320px;overflow-y:auto;overscroll-behavior:contain}
+.market-promo-modal-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.market-promo-modal-copy{display:grid;gap:3px;min-width:0}
+.market-promo-modal-head{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.market-promo-modal-head strong{color:var(--ink);font-size:12.5px}
+.market-promo-code-chip{padding:2px 7px;border-radius:6px;border:1px dashed var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface-raised));color:var(--ink);font-size:11px;font-weight:800;letter-spacing:.03em}
+.market-promo-modal-copy small{color:var(--muted);font-size:11px;line-height:1.35}
+.market-promo-modal-empty{display:grid;gap:4px;padding:16px 12px;border:1px dashed var(--line);border-radius:10px;text-align:center}
+.market-promo-modal-empty strong{color:var(--ink);font-size:13px}
+.market-promo-modal-empty small{color:var(--muted);font-size:11.5px;line-height:1.4}
 .market-confirm-total{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:var(--surface);font-size:12px}
 .market-confirm-total span{color:var(--muted);font-weight:650}
 .market-confirm-total strong{color:var(--ink);font-size:13.5px;font-variant-numeric:tabular-nums}

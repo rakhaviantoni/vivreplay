@@ -3,7 +3,7 @@
 import {localeHref} from '@/lib/locale-path';
 import {useCallback,useEffect,useState,type FormEvent} from 'react';
 import Link from '@/components/ui/localized-link';
-import {ArrowRightIcon as ArrowRight,BookmarkSimpleIcon as Bookmark,CardsIcon as VaultIcon,ChatCircleDotsIcon as OffersIcon,CheckIcon as Check,ClipboardTextIcon as ListingsIcon,CoinsIcon as Coins,CrownSimpleIcon as Crown,HeartIcon as Heart,MapPinIcon as MapPin,MegaphoneIcon as Megaphone,PencilSimpleIcon as Pencil,PlusIcon as Plus,ShoppingBagIcon as OrdersIcon,SignOutIcon as SignOut,TruckIcon as Truck,UserIcon as User,WalletIcon as Wallet} from '@phosphor-icons/react';
+import {ArrowRightIcon as ArrowRight,BookmarkSimpleIcon as Bookmark,CardsIcon as VaultIcon,ChatCircleDotsIcon as OffersIcon,CheckIcon as Check,ClipboardTextIcon as ListingsIcon,CoinsIcon as Coins,CrownSimpleIcon as Crown,HeartIcon as Heart,MapPinIcon as MapPin,MegaphoneIcon as Megaphone,PencilSimpleIcon as Pencil,PlusIcon as Plus,ShoppingBagIcon as OrdersIcon,SignOutIcon as SignOut,TagIcon as Tag,TruckIcon as Truck,UserIcon as User,WalletIcon as Wallet} from '@phosphor-icons/react';
 import {toast} from 'sonner';
 import {api,type AccountState} from '@/lib/client';
 import {authClient} from '@/lib/auth-client';
@@ -202,6 +202,9 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
   const [promoCodeInput,setPromoCodeInput]=useState('');
   const [promoApplying,setPromoApplying]=useState(false);
   const [promoPreview,setPromoPreview]=useState<{eligible:boolean;code:string|null;title:string|null;rewardType?:'DISCOUNT'|'PRO_DAYS';rewardDays?:number;partnerName:string|null;bonusAmount:number;reason?:string}|null>(null);
+  const [availablePromos,setAvailablePromos]=useState<{code:string;title:string;rewardType:'DISCOUNT'|'PRO_DAYS';rewardDays:number;bonusPercent:number;maxBonus:number;minAmount:number;firstTopupOnly:boolean;endsAt:string|null;eligible:boolean;bonusAmount:number;reason?:string}[]>([]);
+  const [availablePromosLoading,setAvailablePromosLoading]=useState(false);
+  const [promoModalOpen,setPromoModalOpen]=useState(false);
   const [creditPaymentView,setCreditPaymentView]=useState<QuickProPaymentView|null>(null);
   const [creditPaymentError,setCreditPaymentError]=useState('');
   const [copiedCreditPaymentNo,setCopiedCreditPaymentNo]=useState(false);
@@ -331,6 +334,22 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
       setPromoApplying(false);
     }
   },[]);
+  const loadAvailablePromos=useCallback(async(amount?:number)=>{
+    setAvailablePromosLoading(true);
+    try{
+      const params=new URLSearchParams({list:'1'});
+      if(amount&&amount>0)params.set('amount',String(amount));
+      const res=await api<{promos?:typeof availablePromos}>(`/api/market/credits/promo?${params}`);
+      setAvailablePromos(Array.isArray(res.promos)?res.promos:[]);
+    }catch{
+      setAvailablePromos([]);
+    }finally{
+      setAvailablePromosLoading(false);
+    }
+  },[]);
+  useEffect(()=>{
+    if(tab==='credits')void loadAvailablePromos(pendingTopupAmount??undefined);
+  },[tab,pendingTopupAmount,loadAvailablePromos]);
   useEffect(()=>{
     if(!pendingTopupAmount){setPromoPreview(null);return}
     void checkTopupPromo(pendingTopupAmount,promoCodeInput||undefined);
@@ -482,8 +501,8 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
     </div>}
     {tab==='payouts'&&<section className="market-payout-quick">
       <div className="market-payout-balance" aria-live="polite">
-        <div><small>{t('Available to withdraw','Saldo tersedia')}</small><strong>{payoutSummary?new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(payoutSummary.available):'—'}</strong></div>
-        <span>{t('Processing','Diproses')} <b>{payoutSummary?new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(payoutSummary.reserved):'—'}</b></span>
+        <div><small>{t('Available to withdraw','Saldo tersedia')}</small><strong>{payoutSummary?new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(payoutSummary.available):'-'}</strong></div>
+        <span>{t('Processing','Diproses')} <b>{payoutSummary?new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(payoutSummary.reserved):'-'}</b></span>
       </div>
       {Boolean(payoutSummary?.pendingSettlement)&&<p className="market-payout-settlement-note"><span>{t('Waiting for payment settlement','Menunggu penyelesaian pembayaran')}</span><strong>{new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(payoutSummary!.pendingSettlement)}</strong>{payoutSummary?.nextSettlementAt&&<small>{t('Estimated availability','Perkiraan tersedia')} {new Intl.DateTimeFormat(locale==='ID'?'id-ID':'en-US',{dateStyle:'medium',timeZone:String(profile.timezone||'Asia/Jakarta')}).format(new Date(payoutSummary.nextSettlementAt))}</small>}</p>}
       {payoutSummary&&payoutAccounts.length>0&&payoutSummary.available>=payoutSummary.minimumPayout&&<form className="market-payout-request" onSubmit={event=>void requestPayout(event)}>
@@ -496,7 +515,7 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
         <button type="button" className="market-profile-quick-edit-link" onClick={()=>{setPayoutDraft({id:'',bankName:'',bankCode:'',payoutMethod:'BANK_TRANSFER',accountHolder:String(profile.display_name??''),accountNumber:'',verified:false,inquiryId:'',makeDefault:payoutAccounts.length===0});setPayoutEditing(true)}}><Plus size={15}/>{t('Add account','Tambah rekening')}</button>
       </div>
       {payoutAccounts.length?<div className="market-payout-account-list">{payoutAccounts.map(account=><article className="market-payout-account-row" key={account.id}>
-        <PayoutChannelLogo channel={account.bankCode} name={account.bankName} method={account.payoutMethod??'BANK_TRANSFER'} size={24}/><div><strong>{account.bankName}</strong><small>{account.accountHolder} | •••• {account.lastFour}{account.verified?` · ${t('Verified','Terverifikasi')}`:''}</small></div>
+        <PayoutChannelLogo channel={account.bankCode} name={account.bankName} method={account.payoutMethod??'BANK_TRANSFER'} size={24}/><div><strong>{account.bankName}</strong><small>{account.accountHolder} ({account.lastFour}){account.verified?`, ${t('Verified','Terverifikasi')}`:''}</small></div>
         {account.isDefault?<span className="market-payout-default">{t('Default','Utama')}</span>:<button type="button" className="market-profile-quick-edit-link" onClick={async()=>{try{await api('/api/profile/bank-accounts',{id:account.id},'PATCH');await loadPayoutAccounts()}catch(error){toast.error(error instanceof Error?error.message:t('Could not update account','Rekening tidak dapat diperbarui'))}}}>{t('Set default','Jadikan utama')}</button>}
         <button type="button" className="market-quick-vault-edit" aria-label={t('Edit payout account','Ubah rekening pencairan')} onClick={()=>{setPayoutDraft({id:account.id,bankName:account.bankName,bankCode:account.bankCode??'',payoutMethod:account.payoutMethod??'BANK_TRANSFER',accountHolder:account.accountHolder,accountNumber:'',verified:Boolean(account.verified),inquiryId:'',makeDefault:account.isDefault});setPayoutEditing(true)}}><Pencil size={15}/></button>
       </article>)}</div>:!payoutEditing?<MarketActivityEmpty title={t('No payout account','Belum ada rekening')} description={t('Add a bank account to receive sales payouts.','Tambahkan rekening bank untuk menerima hasil penjualan.')} action={<button type="button" className="market-activity-empty-action" onClick={()=>{setPayoutDraft({id:'',bankName:'',bankCode:'',payoutMethod:'BANK_TRANSFER',accountHolder:String(profile.display_name??''),accountNumber:'',verified:false,inquiryId:'',makeDefault:true});setPayoutEditing(true)}}><Plus size={14}/>{t('Add bank account','Tambah rekening bank')}</button>}/>:null}
@@ -518,8 +537,8 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
     </section>}
     {tab==='credits'&&<section className="market-credits-quick">
       <div className="market-payout-balance market-credits-dual-balance" aria-live="polite">
-        <div><small>{t('IDR Credits','Kredit IDR')}</small><strong>{creditsLoading?'—':new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(creditBalance)}</strong></div>
-        <div><small>{t('USD Credits (Global)','Kredit USD (Global)')}</small><strong>{creditsLoading?'—':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(creditBalanceUsd/100)}</strong></div>
+        <div><small>{t('IDR Credits','Kredit IDR')}</small><strong>{creditsLoading?'-':new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(creditBalance)}</strong></div>
+        <div><small>{t('USD Credits (Global)','Kredit USD (Global)')}</small><strong>{creditsLoading?'-':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(creditBalanceUsd/100)}</strong></div>
         <span>{t('Use for Market Pro, Boosts & Checkout','Untuk Market Pro, Boost & Checkout')}</span>
       </div>
       {creditPaymentView?<div className="market-pro-payment-view" aria-label={t('Payment details','Detail pembayaran')}>
@@ -544,7 +563,10 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
             <input placeholder={t('Promo or referral code (optional)','Kode promo atau referral (opsional)')} value={promoCodeInput} onChange={event=>setPromoCodeInput(event.target.value.toUpperCase())}/>
             <button type="button" className="market-quick-secondary" disabled={promoApplying} onClick={()=>void checkTopupPromo(pendingTopupAmount,promoCodeInput)}>{promoApplying?t('Checking…','Cek…'):t('Apply','Pakai')}</button>
           </div>
-          {promoPreview?.eligible&&<small className="market-confirm-promo-ok">{promoPreview.rewardType==='PRO_DAYS'&&promoPreview.rewardDays?t(`+${promoPreview.rewardDays} days Market Pro (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`,`+${promoPreview.rewardDays} hari Market Pro (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`):t(`+${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promoPreview.bonusAmount)} bonus credits (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`, `+${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promoPreview.bonusAmount)} bonus kredit (${promoPreview.code}${promoPreview.partnerName?` · ${promoPreview.partnerName}`:''})`)}</small>}
+          <div className="market-confirm-promo-actions">
+            <button type="button" className="market-confirm-promo-browse" onClick={()=>{void loadAvailablePromos(pendingTopupAmount);setPromoModalOpen(true)}}><Tag size={13}/>{t('Browse promos','Lihat promo')}{availablePromos.length>0?` (${availablePromos.length})`:''}</button>
+          </div>
+          {promoPreview?.eligible&&<small className="market-confirm-promo-ok">{promoPreview.rewardType==='PRO_DAYS'&&promoPreview.rewardDays?t(`+${promoPreview.rewardDays} days Market Pro (${promoPreview.code}${promoPreview.partnerName?` - ${promoPreview.partnerName}`:''})`,`+${promoPreview.rewardDays} hari Market Pro (${promoPreview.code}${promoPreview.partnerName?` - ${promoPreview.partnerName}`:''})`):t(`+${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promoPreview.bonusAmount)} bonus credits (${promoPreview.code}${promoPreview.partnerName?` - ${promoPreview.partnerName}`:''})`, `+${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promoPreview.bonusAmount)} bonus kredit (${promoPreview.code}${promoPreview.partnerName?` - ${promoPreview.partnerName}`:''})`)}</small>}
           {promoPreview&&!promoPreview.eligible&&promoPreview.reason&&<small className="market-confirm-promo-err">{promoPreview.reason}</small>}
         </div>
         <MarketPaymentMethodPicker layout="compact" locale={locale} options={proPaymentOptions} unavailableReason={proPlan?.paymentChannelStatus} amount={pendingTopupAmount} selectedMethod={proPayment.method} selectedChannel={proPayment.channel} loading={proPaymentLoading} onChange={(method,channel)=>setProPayment({method,channel})}/>
@@ -563,11 +585,32 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
         </div>
         {walletCurrency==='IDR'?(
           <>
+            {availablePromos.length>0?(
+              <div className="market-credits-bonus-banner">
+                <div>
+                  <strong>{t('Top-up promo available','Promo isi ulang tersedia')}</strong>
+                  <small>{availablePromos[0].rewardType==='PRO_DAYS'&&availablePromos[0].rewardDays?t(`Use ${availablePromos[0].code} for +${availablePromos[0].rewardDays} days Market Pro (min. ${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(availablePromos[0].minAmount)})`,`Pakai ${availablePromos[0].code} untuk +${availablePromos[0].rewardDays} hari Market Pro (min. ${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(availablePromos[0].minAmount)})`):t(`Use ${availablePromos[0].code} for +${availablePromos[0].bonusPercent}% bonus credits up to ${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(availablePromos[0].maxBonus)}`,`Pakai ${availablePromos[0].code} untuk bonus kredit +${availablePromos[0].bonusPercent}% hingga ${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(availablePromos[0].maxBonus)}`)}</small>
+                </div>
+                <button type="button" className="market-quick-secondary" onClick={()=>{void loadAvailablePromos();setPromoModalOpen(true)}}>{t('View promos','Lihat promo')}</button>
+              </div>
+            ):(
+              <p className="market-credits-bonus-note">{t('Select an amount below. You can enter or browse promo codes on the next step.','Pilih nominal di bawah. Anda bisa memasukkan atau melihat kode promo di langkah berikutnya.')}</p>
+            )}
             <div className="market-credits-topup-grid">
-              {CREDIT_TOPUP_PACKAGES.map(pkg=><button key={pkg.amount} type="button" className="market-credits-topup-btn" disabled={creditTopupAmount!==null} onClick={()=>{setCreditPaymentError('');setPendingTopupAmount(pkg.amount)}}>
-                <strong>{new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(pkg.amount)}</strong>
-                <small>{t('Select','Pilih')}</small>
-              </button>)}
+              {CREDIT_TOPUP_PACKAGES.map(pkg=>{
+                const matchingPromo=availablePromos.find(p=>p.eligible&&pkg.amount>=p.minAmount);
+                const pkgBonus=matchingPromo&&matchingPromo.rewardType==='DISCOUNT'?Math.min(matchingPromo.maxBonus,Math.floor((pkg.amount*matchingPromo.bonusPercent)/100)):0;
+                return <button key={pkg.amount} type="button" className="market-credits-topup-btn" disabled={creditTopupAmount!==null} onClick={()=>{setCreditPaymentError('');setPendingTopupAmount(pkg.amount)}}>
+                  <strong>{new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(pkg.amount)}</strong>
+                  {matchingPromo&&matchingPromo.rewardType==='PRO_DAYS'&&matchingPromo.rewardDays>0?(
+                    <small className="market-credits-topup-bonus">+{matchingPromo.rewardDays}d Pro</small>
+                  ):pkgBonus>0?(
+                    <small className="market-credits-topup-bonus">+{new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(pkgBonus)} {t('bonus','bonus')}</small>
+                  ):(
+                    <small>{t('Select','Pilih')}</small>
+                  )}
+                </button>;
+              })}
             </div>
             <form className="market-credits-custom-form" onSubmit={event=>{event.preventDefault();const val=Math.round(Number(customTopupInput));if(!Number.isFinite(val)||val<10_000||val>10_000_000){toast.error(t('Enter an amount between Rp 10,000 and Rp 10,000,000.','Masukkan nominal antara Rp 10.000 hingga Rp 10.000.000.'));return}setCreditPaymentError('');setPendingTopupAmount(val)}}>
               <div className="market-currency-input-wrap">
@@ -617,5 +660,55 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
       <ProfileSocialsPanel language={locale} onNotice={msg=>toast.success(msg)} onError={msg=>toast.error(msg)} onOpenPro={()=>setTab('membership')}/>
     </section>}
     <Link className="market-quick-secondary" href="/profile">{t('Full profile settings','Pengaturan profil lengkap')}<ArrowRight size={15}/></Link>
+    <Dialog open={promoModalOpen} onOpenChange={setPromoModalOpen}>
+      <DialogContent className="market-promo-modal">
+        <DialogHeader>
+          <DialogTitle>{t('Available promo codes','Kode promo tersedia')}</DialogTitle>
+          <DialogDescription>{t('Select an active promo to apply to your IDR Credit top-up.','Pilih promo aktif untuk diterapkan pada isi ulang Kredit IDR.')}</DialogDescription>
+        </DialogHeader>
+        {availablePromosLoading?(
+          <p className="market-credits-bonus-note">{t('Loading promos…','Memuat promo…')}</p>
+        ):availablePromos.length?(
+          <div className="market-promo-modal-list">
+            {availablePromos.map(promo=>(
+              <div className="market-promo-modal-row" key={promo.code}>
+                <div className="market-promo-modal-copy">
+                  <div className="market-promo-modal-head">
+                    <span className="market-promo-code-chip">{promo.code}</span>
+                    <strong>{promo.title}</strong>
+                  </div>
+                  <small>
+                    {promo.rewardType==='PRO_DAYS'&&promo.rewardDays
+                      ?t(`+${promo.rewardDays} days Market Pro`,`+${promo.rewardDays} hari Market Pro`)
+                      :t(`+${promo.bonusPercent}% bonus credits up to ${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promo.maxBonus)}`,`+${promo.bonusPercent}% bonus kredit hingga ${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promo.maxBonus)}`)}
+                    {promo.minAmount>0?` (min. ${new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(promo.minAmount)})`:''}
+                  </small>
+                  {!promo.eligible&&promo.reason&&<small className="market-confirm-promo-err">{promo.reason}</small>}
+                </div>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={!promo.eligible}
+                  onClick={()=>{
+                    const targetAmount=pendingTopupAmount??Math.max(promo.minAmount,100_000);
+                    if(!pendingTopupAmount)setPendingTopupAmount(targetAmount);
+                    setPromoCodeInput(promo.code);
+                    setPromoModalOpen(false);
+                    void checkTopupPromo(targetAmount,promo.code);
+                  }}
+                >
+                  {t('Use','Pakai')}
+                </button>
+              </div>
+            ))}
+          </div>
+        ):(
+          <div className="market-promo-modal-empty">
+            <strong>{t('No public promo codes active right now','Belum ada kode promo publik yang aktif saat ini')}</strong>
+            <small>{t('You can still enter a partner or referral code in the text field.','Anda tetap bisa memasukkan kode partner atau referral pada kolom teks.')}</small>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   </div>;
 }
