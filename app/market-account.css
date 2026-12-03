@@ -110,9 +110,11 @@ html[data-theme='dark'] .market-quick-profile-form input,html[data-theme='dark']
 .market-pro-dialog .checkout-payment-methods.is-compact h2,
 .market-membership-quick-actions .checkout-payment-methods.is-compact h2{margin:0;font-size:11px!important;font-weight:750;line-height:1.2;color:var(--muted)}
 .market-pro-dialog .checkout-payment-methods-single.is-compact .checkout-payment-single,
-.market-membership-quick-actions .checkout-payment-methods-single.is-compact .checkout-payment-single{padding:10px 12px;border-radius:10px}
+.market-membership-quick-actions .checkout-payment-methods-single.is-compact .checkout-payment-single,
+.market-pro-purchase-confirm .checkout-payment-methods-single.is-compact .checkout-payment-single{padding:10px 12px;border-radius:10px}
 .market-pro-dialog .checkout-payment-methods-single.is-compact .checkout-payment-method-mark,
-.market-membership-quick-actions .checkout-payment-methods-single.is-compact .checkout-payment-method-mark{width:34px;height:34px;border-radius:8px}
+.market-membership-quick-actions .checkout-payment-methods-single.is-compact .checkout-payment-method-mark,
+.market-pro-purchase-confirm .checkout-payment-methods-single.is-compact .checkout-payment-method-mark{width:34px;height:34px;border-radius:8px}
 .market-pro-dialog .checkout-payment-compact-trigger{height:38px!important;min-height:38px!important;padding-block:5px!important;font-size:11px!important}
 .market-pro-dialog .checkout-payment-methods.is-compact .checkout-payment-estimate{grid-column:1/-1;margin:0;font-size:10px!important;line-height:1.25}
 .market-pro-dialog-note{margin-top:0;font-size:10px!important;line-height:1.3!important}
@@ -580,10 +582,25 @@ html[data-theme='dark'] .market-profile-quick-tabs button.is-active{background:#
 .market-membership-quick-actions>.button{min-height:39px}
 .market-membership-quick-price{color:var(--ink);font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .market-membership-quick-price small{color:var(--muted);font-size:10px;font-weight:600}
-.market-pro-purchase-confirm{display:grid;gap:9px;width:100%;min-width:0}
-.market-pro-purchase-confirm p{margin:0;color:var(--ink);font-size:12px;font-weight:700;line-height:1.45}
-.market-pro-purchase-confirm>div{display:flex;align-items:center;justify-content:flex-end;gap:8px}
-.market-pro-purchase-confirm .button,.market-pro-purchase-confirm .market-quick-secondary{min-height:36px}
+.market-pro-purchase-confirm{display:grid;gap:12px;width:100%;min-width:0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface-raised)}
+.market-confirm-summary{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.market-confirm-summary>div{display:grid;gap:2px;min-width:0}
+.market-confirm-eyebrow{color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
+.market-confirm-summary strong{color:var(--ink);font-size:13.5px;line-height:1.25}
+.market-confirm-summary small{color:var(--muted);font-size:11px;line-height:1.35}
+.market-confirm-amount{color:var(--ink);font-size:17px!important;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.market-confirm-promo{display:grid;gap:6px;width:100%}
+.market-confirm-promo-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.market-confirm-promo-row input{min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:12px}
+.market-confirm-promo-row input:focus{outline:none;border-color:var(--accent)}
+.market-confirm-promo-ok{color:#20754a;font-size:11px;font-weight:700}
+.market-confirm-promo-err{color:var(--muted);font-size:11px}
+.market-confirm-total{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:var(--surface);font-size:12px}
+.market-confirm-total span{color:var(--muted);font-weight:650}
+.market-confirm-total strong{color:var(--ink);font-size:13.5px;font-variant-numeric:tabular-nums}
+.market-confirm-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:2px}
+.market-confirm-submit{flex:1 1 180px;justify-content:center}
+.market-pro-purchase-confirm .button,.market-pro-purchase-confirm .market-quick-secondary{min-height:38px}
 .market-membership-history{display:grid;gap:8px;margin-top:3px}
 .market-membership-history h3{margin:0;color:var(--ink);font-size:13px}
 .market-membership-history-list{display:grid;gap:6px;max-height:66px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 42%,transparent) transparent}

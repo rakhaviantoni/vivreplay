@@ -4,7 +4,7 @@ import {formatMoney} from '@/packages/domain';
 import Image from 'next/image';
 import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from '@/components/ui/select';
 import {estimateXenithFee} from '@/lib/market/xenith-fees';
-import {BankIcon as Bank,CreditCardIcon as CreditCard,HourglassIcon as PayLater,QrCodeIcon as QrCode,StorefrontIcon as Storefront,WalletIcon as Wallet} from '@phosphor-icons/react';
+import {BankIcon as Bank,CheckIcon as Check,CreditCardIcon as CreditCard,HourglassIcon as PayLater,QrCodeIcon as QrCode,StorefrontIcon as Storefront,WalletIcon as Wallet} from '@phosphor-icons/react';
 
 export type PaymentMethod='va'|'cstore'|'qris'|'cc'|'paylater'|'ewallet';
 export type PaymentOption={method:PaymentMethod;channel:string;name:string;logo:string;fee:number;feeType:'FLAT'|'PERCENT';additionalFee:number;available?:boolean;unavailableReason?:'temporarily_unavailable'};
@@ -63,14 +63,23 @@ export function MarketPaymentMethodPicker({locale='EN',options=defaultPaymentOpt
   if(!loading&&singleOption){
     const singleFee=estimatePaymentFee(singleOption,amount);
     const isQris=singleOption.method==='qris';
+    const isFree=isQris||singleFee===0;
     return <section className={`checkout-payment-methods checkout-payment-methods-single${layout==='compact'?' is-compact':''}`} aria-labelledby="checkout-payment-method-title">
       <h2 id="checkout-payment-method-title">{t('Payment method','Metode pembayaran')}</h2>
       <div className="checkout-payment-single">
-        <span className="checkout-payment-method-mark"><PaymentMethodIcon method={singleOption.method}/></span>
-        <span className="checkout-payment-method-copy">
-          <strong>{paymentMethodLabel(singleOption.method,locale)}</strong>
-          <small>{isQris?t('No extra fee. Works with GoPay, OVO, DANA, ShopeePay, and mobile banking.','Tanpa biaya tambahan. Mendukung GoPay, OVO, DANA, ShopeePay, dan mobile banking.'):t(`Estimated payment fee: ${formatMoney(singleFee,'IDR')}`,`Perkiraan biaya pembayaran: ${formatMoney(singleFee,'IDR')}`)}</small>
+        <span className="checkout-payment-method-mark">
+          {singleOption.logo?<Image src={singleOption.logo} alt="" width={36} height={36} unoptimized onError={event=>{event.currentTarget.hidden=true}}/>:<PaymentMethodIcon method={singleOption.method}/>}
         </span>
+        <span className="checkout-payment-method-copy">
+          <span className="checkout-payment-single-head">
+            <strong>{paymentMethodLabel(singleOption.method,locale)}</strong>
+            <span className={`checkout-payment-single-badge${isFree?' is-free':''}`}>
+              {isFree?t('No fee','Tanpa biaya'):`+${formatMoney(singleFee,'IDR')}`}
+            </span>
+          </span>
+          <small>{isQris?t('GoPay · OVO · DANA · ShopeePay · Mobile Banking','GoPay · OVO · DANA · ShopeePay · Mobile Banking'):t('Instant confirmation','Konfirmasi instan')}</small>
+        </span>
+        <span className="checkout-payment-single-check" aria-hidden="true"><Check size={13} weight="bold"/></span>
       </div>
     </section>;
   }
