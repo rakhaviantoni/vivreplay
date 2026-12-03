@@ -275,11 +275,20 @@ async function xenithRequest<T>(
 
   if (!response.ok) {
     const errObj = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    const nestedData = errObj.data && typeof errObj.data === 'object' ? (errObj.data as Record<string, unknown>) : {};
+    const failedReason = String(errObj.failedReason ?? nestedData.failedReason ?? '').trim();
+    const rawMsg =
+      (typeof errObj.message === 'string' && errObj.message.trim()) ||
+      (typeof errObj.detail === 'string' && errObj.detail.trim()) ||
+      (typeof errObj.error === 'string' && errObj.error.trim()) ||
+      '';
     const msg =
-      typeof errObj.message === 'string' && errObj.message.trim()
-        ? errObj.message.trim()
-        : `Xenithpay request failed (${response.status}).`;
-    const code = typeof errObj.code === 'string' ? errObj.code : 'XENITH_ERROR';
+      failedReason === 'INVALID_ACCOUNT'
+        ? getXenithMode() === 'sandbox'
+          ? 'Bank account number was not found at that institution. (Sandbox test accounts must start with 9999.)'
+          : 'Bank account number was not found at that institution.'
+        : rawMsg || failedReason || `Xenithpay request failed (${response.status}).`;
+    const code = typeof errObj.code === 'string' ? errObj.code : failedReason || 'XENITH_ERROR';
     const getter = (globalThis as Record<string, unknown>).__vivreplayGetCfEnv as (() => Record<string, unknown>) | undefined;
     const cfEnv = typeof getter === 'function' ? getter() : undefined;
     console.error('xenith_api_error', {
