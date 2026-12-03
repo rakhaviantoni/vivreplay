@@ -177,17 +177,22 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     }
     const productLines=order.kind==='PRO'
       ?[{name:'VivrePlay Market Pro',quantity:1,unitPrice:order.amount,description:`Market Pro membership for ${Number(details.durationDays)||0} days`}]
-      :[
-        ...products.map(item=>{const product=sealedProductById(item.sealedProductId??item.printingId);return product?{name:product.name,quantity:item.quantity,unitPrice:item.unitAmount,description:`${sealedProductKinds[product.kind]} from ${product.setCode}`}:item.generalProduct?{name:order.title??item.generalProduct.model??'Market item',quantity:item.quantity,unitPrice:item.unitAmount,description:'Market item'}:{name:item.printingId,quantity:item.quantity,unitPrice:item.unitAmount,description:`Trading card ${item.printingId}`}}),
-        ...(order.shippingFee>0?[{name:'Delivery',quantity:1,unitPrice:order.shippingFee,description:'Courier delivery for this Market order'}]:[]),
-      ];
+      :order.kind==='CREDITS'
+        ?[{name:'VivrePlay Credits',quantity:1,unitPrice:order.amount,description:'VivrePlay IDR Credits top-up'}]
+        :order.kind==='BOOST'
+          ?[{name:order.title??'VivrePlay Featured Boost',quantity:1,unitPrice:order.amount,description:'Listing Featured Boost'}]
+          :[
+            ...products.map(item=>{const product=sealedProductById(item.sealedProductId??item.printingId);return product?{name:product.name,quantity:item.quantity,unitPrice:item.unitAmount,description:`${sealedProductKinds[product.kind]} from ${product.setCode}`}:item.generalProduct?{name:order.title??item.generalProduct.model??'Market item',quantity:item.quantity,unitPrice:item.unitAmount,description:'Market item'}:{name:item.printingId,quantity:item.quantity,unitPrice:item.unitAmount,description:`Trading card ${item.printingId}`}}),
+            ...(order.shippingFee>0?[{name:'Delivery',quantity:1,unitPrice:order.shippingFee,description:'Courier delivery for this Market order'}]:[]),
+          ];
     let buyerServiceFee=order.kind==='MARKET'&&Number.isSafeInteger(details.marketBuyerFeeAmount)?Number(details.marketBuyerFeeAmount):0;
+    const shippingDiscount=order.kind==='MARKET'&&Number.isSafeInteger(details.marketProShippingDiscount)?Number(details.marketProShippingDiscount):0;
+    const promoDiscount=order.kind==='MARKET'&&Number.isSafeInteger(details.promoDiscountAmount)?Number(details.promoDiscountAmount):0;
     // The order's saved subtotal and delivery fee are the checkout snapshot. Rebuilding
     // the total from card lines can drift for grouped or repriced listings, even though
     // the amount shown to the buyer is still correct.
     if(order.kind==='MARKET'){
-      const shippingDiscount=Number.isSafeInteger(details.marketProShippingDiscount)?Number(details.marketProShippingDiscount):0;
-      const savedFee=order.amount-order.subtotal-order.shippingFee+shippingDiscount;
+      const savedFee=order.amount-order.subtotal-order.shippingFee+shippingDiscount+promoDiscount;
       if(!Number.isSafeInteger(savedFee)||savedFee<0)throw new HttpError(409,'This order needs to be refreshed before payment.');
       if(savedFee!==buyerServiceFee){
         buyerServiceFee=savedFee;
@@ -196,7 +201,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
       }
     }
     const total=order.kind==='MARKET'
-      ?order.subtotal+order.shippingFee-(Number.isSafeInteger(details.marketProShippingDiscount)?Number(details.marketProShippingDiscount):0)+buyerServiceFee
+      ?Math.max(0,order.subtotal+order.shippingFee-shippingDiscount+buyerServiceFee-promoDiscount)
       :productLines.reduce((sum,item)=>sum+item.quantity*item.unitPrice,0);
     if(total!==order.amount)throw new HttpError(409,'This order needs to be refreshed before payment.');
     const availableChannels=await getEnabledXenithPaymentChannels(database,{forceRefresh:true}).catch(()=>{throw new HttpError(503,'Payment options could not be refreshed. Try again shortly.');});
