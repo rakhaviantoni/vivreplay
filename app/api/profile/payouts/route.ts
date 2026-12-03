@@ -5,7 +5,7 @@ import {splitSellerEarnings,type SellerSettlementOrder} from '@/lib/market/payou
 import {emailPayoutRequest} from '@/lib/server/admin-notifications';
 import {notifyAdminsPush} from '@/lib/server/admin-push';
 import {decryptBankDetails} from '@/lib/server/payout-accounts';
-import {createXenithPayout,getXenithMerchantBalance,getXenithMode,hasXenithPaymentConfig,XenithApiError} from '@/lib/server/xenith';
+import {attemptAutoPayoutDispatch,AutoPayoutValidationError} from '@/lib/server/payout-auto-dispatch';
 
 const requestSchema=z.object({bankAccountId:z.string().uuid(),amount:z.number().int().min(1000).max(100000000000)});
 async function balances(ownerId:string,commissionPercent:number,sellerFeeMinimum:number){
@@ -54,55 +54,21 @@ export async function POST(request:Request){
 
     const sellerName=String(profile.display_name??profile.username??'A seller');
     const bank=await decryptBankDetails(account.encryptedDetails,profile.id,account.id).catch(()=>null);
-    const hasAutoPayoutChannel=Boolean(bank?.verified&&bank.bankCode&&bank.bankCode!=='OTHER'&&hasXenithPaymentConfig());
-
-    if(hasAutoPayoutChannel&&bank){
-      let merchantHasBalance=false;
-      try{
-        const bal=await getXenithMerchantBalance();
-        merchantHasBalance=bal.merchantBalance>=input.amount;
-      }catch(error){
-        console.error('auto_payout_balance_check_failed',{requestId:payoutRequestId,error:error instanceof Error?error.message:'unknown error'});
-      }
-
-      if(merchantHasBalance){
-        const claimed=await d.prepare("UPDATE seller_payout_requests SET status='PROCESSING',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='REQUESTED'").bind(payoutRequestId).run();
-        if(claimed.meta.changes){
-          const baseUrl=process.env.VIVREPLAY_PUBLIC_URL?.trim().replace(/\/$/,'')||'https://vivreplay.com';
-          const origin=getXenithMode()==='sandbox'?new URL(request.url).origin:baseUrl;
-          const callbackUrl=process.env.XENITH_CALLBACK_URL?.trim()||`${origin}/api/checkout/xenith/callback`;
-          try{
-            const payout=await createXenithPayout({
-              referenceCode:payoutRequestId,
-              customerReference:profile.id,
-              amount:input.amount,
-              payoutMethod:bank.payoutMethod??'BANK_TRANSFER',
-              channel:bank.bankCode!,
-              accountNumber:bank.accountNumber,
-              accountHolderName:bank.accountHolder,
-              description:`VivrePlay Seller Payout ${payoutRequestId.slice(0,8)}`,
-              callbackUrl,
-            });
-            const payoutId=String(payout.id??'').trim()||payoutRequestId;
-            const rawStatus=String(payout.status??'').trim().toUpperCase();
-            const nextStatus=['SUCCESS','SUCCEEDED','COMPLETED'].includes(rawStatus)?'PAID':rawStatus==='FAILED'?'FAILED':'PROCESSING';
-            const failureReason=nextStatus==='FAILED'?String(payout.failedReason??payout.failureReason??'Xenithpay payout failed.').slice(0,500):null;
-            await d.prepare("UPDATE seller_payout_requests SET status=?,transaction_reference=?,failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PROCESSING'").bind(nextStatus,payoutId,failureReason,payoutRequestId).run();
-            if(nextStatus==='FAILED'){
-              throw new HttpError(400,failureReason??'Payout could not be completed. Check your payout account details.');
-            }
-            return Response.json({ok:true,autoDispatched:true,status:nextStatus,transactionReference:payoutId},{status:201,headers:{'Cache-Control':'no-store'}});
-          }catch(err){
-            if(err instanceof HttpError)throw err;
-            if(err instanceof XenithApiError&&err.status>=400&&err.status<500){
-              await d.prepare("UPDATE seller_payout_requests SET status='FAILED',failure_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PROCESSING'").bind(err.message.slice(0,500),payoutRequestId).run();
-              throw new HttpError(400,err.message);
-            }
-            console.error('auto_payout_dispatch_fallback',{requestId:payoutRequestId,error:err instanceof Error?err.message:'unknown error'});
-            await d.prepare("UPDATE seller_payout_requests SET status='REQUESTED',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PROCESSING'").bind(payoutRequestId).run();
-          }
-        }
-      }
+    let dispatch;
+    try{
+      dispatch=await attemptAutoPayoutDispatch(d,{
+        payoutRequestId,
+        sellerId:profile.id,
+        amount:input.amount,
+        bank,
+        requestUrl:request.url,
+      });
+    }catch(err){
+      if(err instanceof AutoPayoutValidationError)throw new HttpError(err.status,err.message);
+      throw err;
+    }
+    if(dispatch.autoDispatched){
+      return Response.json({ok:true,autoDispatched:true,status:dispatch.status,transactionReference:dispatch.transactionReference},{status:201,headers:{'Cache-Control':'no-store'}});
     }
 
     await Promise.all([
