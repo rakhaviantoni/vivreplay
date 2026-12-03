@@ -24,8 +24,9 @@ export async function GET(){
       database.prepare(`SELECT id,amount,currency,status,payment_id AS paymentId,details,created_at AS createdAt,expires_at AS expiresAt
         FROM checkout_orders
         WHERE buyer_id=? AND kind='CREDITS' AND status='PENDING_PAYMENT'
+          AND payment_id IS NOT NULL AND payment_id NOT LIKE 'CREATING:%'
           AND (expires_at IS NULL OR expires_at > datetime('now'))
-        ORDER BY created_at DESC LIMIT 10`).bind(profile.id).all<{id:string;amount:number;currency:string;status:string;paymentId:string|null;details:string|null;createdAt:string;expiresAt:string|null}>(),
+        ORDER BY created_at DESC LIMIT 5`).bind(profile.id).all<{id:string;amount:number;currency:string;status:string;paymentId:string|null;details:string|null;createdAt:string;expiresAt:string|null}>(),
     ]);
     const pendingOrders=(pendingRows.results??[]).map(row=>{
       let details:Record<string,unknown>={};
@@ -72,6 +73,27 @@ export async function POST(request:Request){
       const check=await previewTopupPromo(database,{profileId:profile.id,amount:input.amount,code:normalizedPromo});
       if(!check.eligible)throw new HttpError(400,check.reason??'Promo code cannot be applied to this top-up.');
     }
+    // Clean up abandoned unpaid CREDITS drafts so failed attempts do not pile up.
+    await database.prepare(`UPDATE checkout_orders
+      SET status='CANCELLED',updated_at=CURRENT_TIMESTAMP
+      WHERE buyer_id=? AND kind='CREDITS' AND status='PENDING_PAYMENT'
+        AND (payment_id IS NULL OR (payment_id LIKE 'CREATING:%' AND updated_at < datetime('now','-2 minutes')))`).bind(profile.id).run();
+    // Reuse an existing active pending top-up for the same amount and payment method if one already exists.
+    const existing=await database.prepare(`SELECT id,details FROM checkout_orders
+      WHERE buyer_id=? AND kind='CREDITS' AND status='PENDING_PAYMENT' AND amount=?
+        AND payment_id IS NOT NULL AND payment_id NOT LIKE 'CREATING:%'
+        AND (expires_at IS NULL OR expires_at > datetime('now'))
+      ORDER BY created_at DESC LIMIT 1`).bind(profile.id,input.amount).first<{id:string;details:string|null}>();
+    if(existing){
+      let existingDetails:Record<string,unknown>={};
+      try{existingDetails=JSON.parse(existing.details??'{}') as Record<string,unknown>}catch{}
+      const samePromo=(existingDetails.promoCode??'')===normalizedPromo;
+      const sameMethod=String(existingDetails.ipaymuPaymentMethod??existingDetails.ipaymuSelectedMethod??'')===input.paymentMethod;
+      const sameChannel=String(existingDetails.ipaymuPaymentChannel??existingDetails.ipaymuSelectedChannel??'')===input.paymentChannel;
+      if(samePromo&&sameMethod&&sameChannel){
+        return Response.json({id:existing.id,reused:true},{status:200});
+      }
+    }
     const orderId=crypto.randomUUID();
     const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString().replace('T',' ').slice(0,19);
     const details=JSON.stringify({
@@ -98,6 +120,22 @@ export async function POST(request:Request){
     },{status:201});
   }catch(error){
     if(error instanceof HttpError)return errorResponse(error);
+    return errorResponse(error);
+  }
+}
+
+export async function DELETE(request:Request){
+  try{
+    guard(request);
+    const profile=await user();
+    const orderId=new URL(request.url).searchParams.get('orderId')?.trim()??'';
+    if(!orderId)throw new HttpError(400,'Order ID is required.');
+    const result=await db().prepare(`UPDATE checkout_orders
+      SET status='CANCELLED',updated_at=CURRENT_TIMESTAMP
+      WHERE id=? AND buyer_id=? AND kind='CREDITS' AND status='PENDING_PAYMENT'`).bind(orderId,profile.id).run();
+    if(!result.meta.changes)throw new HttpError(404,'Pending top-up not found.');
+    return Response.json({ok:true});
+  }catch(error){
     return errorResponse(error);
   }
 }
