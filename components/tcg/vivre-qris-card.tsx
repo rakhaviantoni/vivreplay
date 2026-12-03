@@ -83,9 +83,14 @@ export function VivreQrisCard({
           img.onerror=()=>reject(new Error('image decode failed'));
           img.src=src;
         });
-        const [qrImg,compassImg]=await Promise.all([
+        const [qrImg,compassImg,qrisImg,shopeePayImg,danaImg,ovoImg,gopayImg]=await Promise.all([
           loadImage(bitmapUrl),
           loadImage('/brand/vivreplay-compass-96.webp').catch(()=>null),
+          loadImage('/brand/payments/qris.svg').catch(()=>null),
+          loadImage('/brand/payments/shopeepay.svg').catch(()=>null),
+          loadImage('/brand/payments/dana.svg').catch(()=>null),
+          loadImage('/brand/payments/ovo.svg').catch(()=>null),
+          loadImage('/brand/payments/gopay.svg').catch(()=>null),
         ]);
         const w=720;
         const h=1360;
@@ -127,16 +132,16 @@ export function VivreQrisCard({
         // Header: QRIS Logo on Left
         const qx=72;
         const qy=76;
-        ctx.strokeStyle='#17191e';
-        ctx.lineWidth=4.5;
-        ctx.beginPath();
-        ctx.moveTo(qx,qy+16);ctx.lineTo(qx,qy);ctx.lineTo(qx+16,qy);
-        ctx.moveTo(qx+120,qy+32);ctx.lineTo(qx+120,qy+48);ctx.lineTo(qx+104,qy+48);
-        ctx.stroke();
-        ctx.textAlign='center';
-        ctx.fillStyle='#17191e';
-        ctx.font='900 32px system-ui,-apple-system,BlinkMacSystemFont,Roboto,sans-serif';
-        ctx.fillText('QRIS',qx+60,qy+36);
+        if(qrisImg){
+          const qrisH=44;
+          const qrisW=Math.round((qrisImg.naturalWidth||80)/(qrisImg.naturalHeight||30)*qrisH);
+          ctx.drawImage(qrisImg,qx,qy+2,qrisW,qrisH);
+        }else{
+          ctx.textAlign='left';
+          ctx.fillStyle='#17191e';
+          ctx.font='900 32px system-ui,-apple-system,BlinkMacSystemFont,Roboto,sans-serif';
+          ctx.fillText('QRIS',qx,qy+36);
+        }
 
         // Header: VivrePlay Compass Logo + Wordmark on Right
         const vx=w-72;
@@ -172,82 +177,40 @@ export function VivreQrisCard({
         ctx.font='700 27px system-ui,-apple-system,BlinkMacSystemFont,Roboto,sans-serif';
         ctx.fillText(isId?'QR Code diterima di':'QR Code accepted in',w/2,828);
 
-        // 4 Official Wallet Badges
+        // 4 Official Wallet Badges (matching popup SVG logos)
         const badgeY=875;
-        const badgeH=52;
-        const badgeGap=16;
-        const spW=142;
-        const dnW=120;
-        const ovW=96;
-        const gpW=120;
-        const totalW=spW+dnW+ovW+gpW+badgeGap*3;
+        const badgeH=50;
+        const badgeGap=14;
+        const walletPills=[
+          {img:shopeePayImg,label:'ShopeePay',w:136},
+          {img:danaImg,label:'DANA',w:116},
+          {img:ovoImg,label:'OVO',w:96},
+          {img:gopayImg,label:'GoPay',w:116},
+        ];
+        const totalW=walletPills.reduce((sum,p)=>sum+p.w,0)+badgeGap*(walletPills.length-1);
         let bx=(w-totalW)/2;
-
-        // 1. ShopeePay
-        roundRectPath(bx,badgeY,spW,badgeH,12);
-        ctx.fillStyle='#ee4d2d';
-        ctx.fill();
-        roundRectPath(bx+14,badgeY+15,22,22,4);
-        ctx.fillStyle='#ffffff';
-        ctx.fill();
-        ctx.strokeStyle='#ffffff';
-        ctx.lineWidth=2.4;
-        ctx.beginPath();
-        ctx.arc(bx+25,badgeY+15,5.5,Math.PI,0);
-        ctx.stroke();
-        ctx.textAlign='center';
-        ctx.fillStyle='#ee4d2d';
-        ctx.font='900 15px system-ui,-apple-system,sans-serif';
-        ctx.fillText('S',bx+25,badgeY+31);
-        ctx.textAlign='left';
-        ctx.fillStyle='#ffffff';
-        ctx.font='800 16px system-ui,-apple-system,sans-serif';
-        ctx.fillText('ShopeePay',bx+43,badgeY+32);
-        bx+=spW+badgeGap;
-
-        // 2. DANA
-        roundRectPath(bx,badgeY,dnW,badgeH,12);
-        ctx.fillStyle='#118eea';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(bx+25,badgeY+badgeH/2,11,0,Math.PI*2);
-        ctx.fillStyle='#ffffff';
-        ctx.fill();
-        ctx.fillStyle='#118eea';
-        ctx.fillRect(bx+19,badgeY+23,12,6);
-        ctx.textAlign='left';
-        ctx.fillStyle='#ffffff';
-        ctx.font='900 20px system-ui,-apple-system,sans-serif';
-        ctx.fillText('DANA',bx+44,badgeY+33);
-        bx+=dnW+badgeGap;
-
-        // 3. OVO
-        roundRectPath(bx,badgeY,ovW,badgeH,12);
-        ctx.fillStyle='#4c3494';
-        ctx.fill();
-        ctx.textAlign='center';
-        ctx.fillStyle='#ffffff';
-        ctx.font='900 24px system-ui,-apple-system,sans-serif';
-        ctx.fillText('OVO',bx+ovW/2,badgeY+34);
-        bx+=ovW+badgeGap;
-
-        // 4. GoPay
-        roundRectPath(bx,badgeY,gpW,badgeH,12);
-        ctx.fillStyle='#00aa13';
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(bx+24,badgeY+badgeH/2,10,0,Math.PI*2);
-        ctx.strokeStyle='#ffffff';
-        ctx.lineWidth=3.6;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(bx+24,badgeY+badgeH/2,3.6,0,Math.PI*2);
-        ctx.fillStyle='#ffffff';
-        ctx.fill();
-        ctx.textAlign='left';
-        ctx.fillStyle='#ffffff';
-        ctx.font='800 19px system-ui,-apple-system,sans-serif';
-        ctx.fillText('gopay',bx+42,badgeY+32);
+        for(const pill of walletPills){
+          roundRectPath(bx,badgeY,pill.w,badgeH,12);
+          ctx.fillStyle='#ffffff';
+          ctx.fill();
+          ctx.strokeStyle='#e5e7eb';
+          ctx.lineWidth=2;
+          ctx.stroke();
+          if(pill.img){
+            const maxW=pill.w-22;
+            const maxH=badgeH-18;
+            const ratio=Math.min(maxW/(pill.img.naturalWidth||maxW),maxH/(pill.img.naturalHeight||maxH));
+            const drawW=(pill.img.naturalWidth||maxW)*ratio;
+            const drawH=(pill.img.naturalHeight||maxH)*ratio;
+            ctx.drawImage(pill.img,bx+(pill.w-drawW)/2,badgeY+(badgeH-drawH)/2,drawW,drawH);
+          }else{
+            ctx.textAlign='center';
+            ctx.fillStyle='#17191e';
+            ctx.font='800 17px system-ui,-apple-system,sans-serif';
+            ctx.fillText(pill.label,bx+pill.w/2,badgeY+32);
+          }
+          bx+=pill.w+badgeGap;
+        }
         ctx.textAlign='center';
 
         // "and other platforms that support QRIS"
