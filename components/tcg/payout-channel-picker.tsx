@@ -80,6 +80,103 @@ function channelBrandStyle(channel: string, name: string, method: 'BANK_TRANSFER
   return { abbr: abbr || 'BK', ...palette };
 }
 
+const CHANNEL_LOGO_FILES: Record<string, string> = {
+  CENAIDJA: '/brand/payments/bca.svg',
+  BBLUIDJA: '/brand/payments/blu.svg',
+  SYCAIDJ1: '/brand/payments/bca-syariah.svg',
+  BMRIIDJA: '/brand/payments/mandiri.svg',
+  BRINIDJA: '/brand/payments/bri.svg',
+  BNINIDJA: '/brand/payments/bni.svg',
+  BSMDIDJA: '/brand/payments/bsi.svg',
+  BNIAIDJA: '/brand/payments/cimb.svg',
+  BBBAIDJA: '/brand/payments/permata.svg',
+  BDINIDJA: '/brand/payments/danamon.svg',
+  SSPIIDJA: '/brand/payments/seabank.svg',
+  ATOSIDJ1: '/brand/payments/jago.svg',
+  SUNIIDJA: '/brand/payments/jenius.svg',
+  FAMAIDJ1: '/brand/payments/superbank.svg',
+  HRDAIDJ1: '/brand/payments/allo.svg',
+  MEGAIDJA: '/brand/payments/mega.svg',
+  BTANIDJA: '/brand/payments/btn.svg',
+  DBSBIDJA: '/brand/payments/dbs.svg',
+  HSBCIDJA: '/brand/payments/hsbc.svg',
+  OCBCIDJA: '/brand/payments/ocbc.svg',
+  NISPIDJA: '/brand/payments/ocbc.svg',
+  NISP: '/brand/payments/ocbc.svg',
+  IBBKIDJA: '/brand/payments/maybank.svg',
+  BDKIIDJA: '/brand/payments/dki.svg',
+  BBUKIDJA: '/brand/payments/kb.svg',
+  HNBNIDJA: '/brand/payments/hana.svg',
+  MUABIDJA: '/brand/payments/muamalat.svg',
+  PDJBIDJA: '/brand/payments/bjb.svg',
+  SYBDIDJ1: '/brand/payments/bjb.svg',
+  BBIJIDJA: '/brand/payments/uob.svg',
+  SCBLIDJX: '/brand/payments/scb.svg',
+  PINBIDJA: '/brand/payments/panin.svg',
+  SBJKIDJA: '/brand/payments/sinarmas.svg',
+  ALOBIDJA: '/brand/payments/allo.svg',
+  OVO: '/brand/payments/ovo.svg',
+  DANA: '/brand/payments/dana.svg',
+  GOPAY: '/brand/payments/gopay.svg',
+  SHOPEEPAY: '/brand/payments/shopeepay.svg',
+  LINKAJA: '/brand/payments/linkaja.svg',
+  ASTRAPAY: '/brand/payments/astrapay.svg',
+  QRIS: '/brand/payments/qris.svg',
+};
+
+const NAME_LOGO_RULES: Array<[RegExp, string]> = [
+  [/\bbca\s*syariah\b/i, '/brand/payments/bca-syariah.svg'],
+  [/\b(blu|bank\s*digital\s*bca)\b/i, '/brand/payments/blu.svg'],
+  [/\bbca\b|\bcentral\s*asia\b/i, '/brand/payments/bca.svg'],
+  [/\bmandiri\b/i, '/brand/payments/mandiri.svg'],
+  [/\bbri\b|\brakyat\s*indonesia\b/i, '/brand/payments/bri.svg'],
+  [/\bbni\b|\bnegara\s*indonesia\b/i, '/brand/payments/bni.svg'],
+  [/\bbsi\b|\bsyariah\s*indonesia\b/i, '/brand/payments/bsi.svg'],
+  [/\bcimb\b/i, '/brand/payments/cimb.svg'],
+  [/\bpermata\b/i, '/brand/payments/permata.svg'],
+  [/\bdanamon\b/i, '/brand/payments/danamon.svg'],
+  [/\bseabank\b/i, '/brand/payments/seabank.svg'],
+  [/\bjago\b/i, '/brand/payments/jago.svg'],
+  [/\b(jenius|btpn|smbc)\b/i, '/brand/payments/jenius.svg'],
+  [/\bsuperbank\b/i, '/brand/payments/superbank.svg'],
+  [/\ballo\b/i, '/brand/payments/allo.svg'],
+  [/\bmega\b/i, '/brand/payments/mega.svg'],
+  [/\bbtn\b|\btabungan\s*negara\b/i, '/brand/payments/btn.svg'],
+  [/\bdbs\b/i, '/brand/payments/dbs.svg'],
+  [/\bhsbc\b/i, '/brand/payments/hsbc.svg'],
+  [/\bocbc\b/i, '/brand/payments/ocbc.svg'],
+  [/\bmaybank\b/i, '/brand/payments/maybank.svg'],
+  [/\bdki\b/i, '/brand/payments/dki.svg'],
+  [/\b(kb\s*bukopin|kb\s*bank|bukopin)\b/i, '/brand/payments/kb.svg'],
+  [/\bhana\b/i, '/brand/payments/hana.svg'],
+  [/\bmuamalat\b/i, '/brand/payments/muamalat.svg'],
+  [/\bbjb\b|\bjabar\b/i, '/brand/payments/bjb.svg'],
+  [/\buob\b/i, '/brand/payments/uob.svg'],
+  [/\bstandard\s*chartered\b/i, '/brand/payments/scb.svg'],
+  [/\bpanin\b/i, '/brand/payments/panin.svg'],
+  [/\bsinarmas\b/i, '/brand/payments/sinarmas.svg'],
+  [/\b(neo|neobank|yudha\s*bhakti)\b/i, '/brand/payments/neobank.svg'],
+  [/\baladin\b/i, '/brand/payments/aladin.svg'],
+  [/\bovo\b/i, '/brand/payments/ovo.svg'],
+  [/\bdana\b/i, '/brand/payments/dana.svg'],
+  [/\bgopay\b/i, '/brand/payments/gopay.svg'],
+  [/\bshopeepay\b/i, '/brand/payments/shopeepay.svg'],
+  [/\blinkaja\b/i, '/brand/payments/linkaja.svg'],
+  [/\bastrapay\b/i, '/brand/payments/astrapay.svg'],
+];
+
+export function resolveChannelLogoPath(channel?: string | null, name?: string | null): string | null {
+  const code = String(channel ?? '').trim().toUpperCase();
+  if (code && CHANNEL_LOGO_FILES[code]) return CHANNEL_LOGO_FILES[code];
+  const label = String(name ?? '').trim();
+  if (label) {
+    for (const [pattern, path] of NAME_LOGO_RULES) {
+      if (pattern.test(label)) return path;
+    }
+  }
+  return null;
+}
+
 export function PayoutChannelLogo({
   channel,
   name,
@@ -91,6 +188,7 @@ export function PayoutChannelLogo({
   method?: 'BANK_TRANSFER' | 'EWALLET';
   size?: number;
 }) {
+  const [imgFailed, setImgFailed] = useState(false);
   if (!channel || channel === 'OTHER') {
     return (
       <span
@@ -109,6 +207,42 @@ export function PayoutChannelLogo({
         }}
       >
         {method === 'EWALLET' ? <Wallet size={13} /> : <Bank size={13} />}
+      </span>
+    );
+  }
+  const logoPath = !imgFailed ? resolveChannelLogoPath(channel, name) : null;
+  if (logoPath) {
+    return (
+      <span
+        aria-hidden="true"
+        style={{
+          width: size,
+          height: size,
+          borderRadius: 6,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#ffffff',
+          border: '1px solid var(--line)',
+          padding: Math.max(2, Math.round(size * 0.12)),
+          overflow: 'hidden',
+          flexShrink: 0,
+        }}
+      >
+        <img
+          src={logoPath}
+          alt=""
+          width={size}
+          height={size}
+          loading="lazy"
+          onError={() => setImgFailed(true)}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            display: 'block',
+          }}
+        />
       </span>
     );
   }
@@ -222,6 +356,7 @@ export function PayoutChannelPicker({
         </button>
       </PopoverTrigger>
       <PopoverContent
+        portal={false}
         align="start"
         style={{
           width: 'var(--radix-popover-trigger-width)',
@@ -261,7 +396,18 @@ export function PayoutChannelPicker({
             }}
           />
         </div>
-        <div style={{ maxHeight: '240px', overflowY: 'auto', display: 'grid', gap: '2px' }}>
+        <div
+          onWheel={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
+          style={{
+            maxHeight: '240px',
+            overflowY: 'auto',
+            overscrollBehavior: 'contain',
+            WebkitOverflowScrolling: 'touch',
+            display: 'grid',
+            gap: '2px',
+          }}
+        >
           {filtered.map((ch) => {
             const isSelected = value === ch.channel;
             return (

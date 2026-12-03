@@ -5,64 +5,43 @@ import LocalizedAnchor from '@/components/ui/localized-link';
 import {formatMoney} from '@/packages/domain';
 import {ClockIcon as Clock,DownloadSimpleIcon as Download,ArrowSquareOutIcon as ExternalLink,SpinnerGapIcon as Spinner} from '@phosphor-icons/react';
 
-function QrisLogo({height=22}:{height?:number}){
-  const width=Math.round(height*3.4);
+function BrandLogoImg({src,alt,height}:{src:string;alt:string;height:number}){
   return (
-    <svg width={width} height={height} viewBox="0 0 136 40" fill="none" aria-label="QRIS">
-      {/* Corner bracket glyph */}
-      <path d="M4 14V4h10" stroke="#17191e" strokeWidth="3.6" strokeLinecap="square"/>
-      <path d="M132 26v10h-10" stroke="#17191e" strokeWidth="3.6" strokeLinecap="square"/>
-      <text x="68" y="29" textAnchor="middle" fill="#17191e" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="26" fontWeight="900" letterSpacing="3">QRIS</text>
-    </svg>
+    <span
+      style={{
+        display:'inline-flex',
+        alignItems:'center',
+        justifyContent:'center',
+        height,
+        padding:'2px 6px',
+        borderRadius:6,
+        background:'#ffffff',
+        border:'1px solid rgba(23,25,30,0.08)',
+      }}
+    >
+      <img src={src} alt={alt} style={{height:Math.max(12,height-6),width:'auto',display:'block',objectFit:'contain'}}/>
+    </span>
   );
+}
+
+function QrisLogo({height=22}:{height?:number}){
+  return <img src="/brand/payments/qris.svg" alt="QRIS" style={{height,width:'auto',display:'block',objectFit:'contain'}}/>;
 }
 
 function ShopeePayIcon({height=24}:{height?:number}){
-  const width=Math.round(height*2.45);
-  return (
-    <svg width={width} height={height} viewBox="0 0 88 36" fill="none" aria-label="ShopeePay">
-      <rect width="88" height="36" rx="8" fill="#ee4d2d"/>
-      <path d="M16 12.5c0-2 1.6-3.5 3.5-3.5s3.5 1.5 3.5 3.5" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round"/>
-      <rect x="12.5" y="12.5" width="14" height="14" rx="2.8" fill="#ffffff"/>
-      <path d="M21.8 17c-.4-.6-1.2-.9-2.2-.9-1.4 0-2.3.7-2.3 1.7 0 1.1 1.1 1.5 2.2 1.8 1.1.3 2 .7 2 1.6 0 1-1 1.8-2.4 1.8-1.4 0-2.2-.5-2.7-1.2" stroke="#ee4d2d" strokeWidth="1.9" strokeLinecap="round"/>
-      <text x="31" y="22.5" fill="#ffffff" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="10.5" fontWeight="800" letterSpacing="-0.2">ShopeePay</text>
-    </svg>
-  );
+  return <BrandLogoImg src="/brand/payments/shopeepay.svg" alt="ShopeePay" height={height}/>;
 }
 
 function DanaIcon({height=24}:{height?:number}){
-  const width=Math.round(height*2.05);
-  return (
-    <svg width={width} height={height} viewBox="0 0 74 36" fill="none" aria-label="DANA">
-      <rect width="74" height="36" rx="8" fill="#118eea"/>
-      <path d="M12 13.5c3.5-2 7-2 10.5 0s7 2 10.5 0v9c-3.5 2-7 2-10.5 0s-7-2-10.5 0v-9z" fill="#ffffff" opacity="0.22"/>
-      <circle cx="17" cy="18" r="6" fill="#ffffff"/>
-      <path d="M14.2 17.5c1.8-1 3.8-1 5.6 0v2.6c-1.8 1-3.8 1-5.6 0v-2.6z" fill="#118eea"/>
-      <text x="27" y="22.5" fill="#ffffff" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="12.5" fontWeight="900" letterSpacing="0.4">DANA</text>
-    </svg>
-  );
+  return <BrandLogoImg src="/brand/payments/dana.svg" alt="DANA" height={height}/>;
 }
 
 function OvoIcon({height=24}:{height?:number}){
-  const width=Math.round(height*1.75);
-  return (
-    <svg width={width} height={height} viewBox="0 0 64 36" fill="none" aria-label="OVO">
-      <rect width="64" height="36" rx="8" fill="#4c3494"/>
-      <text x="32" y="24" textAnchor="middle" fill="#ffffff" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="16" fontWeight="900" letterSpacing="1.2">OVO</text>
-    </svg>
-  );
+  return <BrandLogoImg src="/brand/payments/ovo.svg" alt="OVO" height={height}/>;
 }
 
 function GopayIcon({height=24}:{height?:number}){
-  const width=Math.round(height*2.05);
-  return (
-    <svg width={width} height={height} viewBox="0 0 74 36" fill="none" aria-label="GoPay">
-      <rect width="74" height="36" rx="8" fill="#00aa13"/>
-      <circle cx="17" cy="18" r="6.2" stroke="#ffffff" strokeWidth="2.3" fill="none"/>
-      <circle cx="17" cy="18" r="2.2" fill="#ffffff"/>
-      <text x="27.5" y="22" fill="#ffffff" fontFamily="system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" fontSize="12" fontWeight="850" letterSpacing="-0.2">gopay</text>
-    </svg>
-  );
+  return <BrandLogoImg src="/brand/payments/gopay.svg" alt="GoPay" height={height}/>;
 }
 
 export function VivreQrisCard({

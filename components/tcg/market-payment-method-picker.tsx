@@ -45,6 +45,9 @@ function PaymentMethodIcon({method}:{method:PaymentMethod}){
 
 function MethodMarks({method,options}:{method:PaymentMethod;options:PaymentOption[]}){
   const marks=options.filter(option=>option.logo).slice(0,3);
+  if(!marks.length&&method==='qris'){
+    return <span className="checkout-payment-method-mark is-brand-logo"><img src="/brand/payments/qris.svg" alt="QRIS" width={36} height={24}/></span>;
+  }
   if(!marks.length)return <span className="checkout-payment-method-mark"><PaymentMethodIcon method={method}/></span>;
   return <span className="checkout-payment-method-marks" aria-hidden="true">
     {marks.map(option=><span className="checkout-payment-method-mark" key={option.channel}><Image src={option.logo} alt="" width={48} height={48} unoptimized onError={event=>{event.currentTarget.hidden=true}}/></span>)}
@@ -64,11 +67,12 @@ export function MarketPaymentMethodPicker({locale='EN',options=defaultPaymentOpt
     const singleFee=estimatePaymentFee(singleOption,amount);
     const isQris=singleOption.method==='qris';
     const isFree=isQris||singleFee===0;
+    const singleLogo=singleOption.logo||(isQris?'/brand/payments/qris.svg':'');
     return <section className={`checkout-payment-methods checkout-payment-methods-single${layout==='compact'?' is-compact':''}`} aria-labelledby="checkout-payment-method-title">
       <h2 id="checkout-payment-method-title">{t('Payment method','Metode pembayaran')}</h2>
       <div className="checkout-payment-single">
-        <span className="checkout-payment-method-mark">
-          {singleOption.logo?<Image src={singleOption.logo} alt="" width={36} height={36} unoptimized onError={event=>{event.currentTarget.hidden=true}}/>:<PaymentMethodIcon method={singleOption.method}/>}
+        <span className={`checkout-payment-method-mark${singleLogo?' is-brand-logo':''}`}>
+          {singleLogo?<img src={singleLogo} alt="" width={36} height={24} onError={event=>{event.currentTarget.hidden=true}}/>:<PaymentMethodIcon method={singleOption.method}/>}
         </span>
         <span className="checkout-payment-method-copy">
           <span className="checkout-payment-single-head">
@@ -77,7 +81,17 @@ export function MarketPaymentMethodPicker({locale='EN',options=defaultPaymentOpt
               {isFree?t('No fee','Tanpa biaya'):`+${formatMoney(singleFee,'IDR')}`}
             </span>
           </span>
-          <small>{isQris?t('GoPay · OVO · DANA · ShopeePay · Mobile Banking','GoPay · OVO · DANA · ShopeePay · Mobile Banking'):t('Instant confirmation','Konfirmasi instan')}</small>
+          {isQris?(
+            <span className="checkout-payment-qris-wallets" aria-label={t('Supported QRIS wallets: GoPay, OVO, DANA, ShopeePay, and mobile banking','Dompet QRIS yang didukung: GoPay, OVO, DANA, ShopeePay, dan mobile banking')}>
+              <span className="checkout-payment-wallet-pill"><img src="/brand/payments/gopay.svg" alt="GoPay" height={12}/></span>
+              <span className="checkout-payment-wallet-pill"><img src="/brand/payments/ovo.svg" alt="OVO" height={11}/></span>
+              <span className="checkout-payment-wallet-pill"><img src="/brand/payments/dana.svg" alt="DANA" height={12}/></span>
+              <span className="checkout-payment-wallet-pill"><img src="/brand/payments/shopeepay.svg" alt="ShopeePay" height={12}/></span>
+              <small>+ {t('Mobile Banking','Mobile Banking')}</small>
+            </span>
+          ):(
+            <small>{t('Instant confirmation','Konfirmasi instan')}</small>
+          )}
         </span>
         <span className="checkout-payment-single-check" aria-hidden="true"><Check size={13} weight="bold"/></span>
       </div>
