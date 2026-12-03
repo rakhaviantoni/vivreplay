@@ -84,7 +84,7 @@ export default defineConfig(async ({ command, mode }) => {
 
   const localEnv = loadEnv(mode, process.cwd(), "");
   if (command !== "serve") {
-    localBindingConfig.vars.XENITH_MODE = localEnv.XENITH_MODE?.trim() || "production";
+    localBindingConfig.vars.XENITH_MODE = localEnv.XENITH_MODE?.trim() || "sandbox";
     localBindingConfig.vars.XENITH_EGRESS_PROXY_URL =
       "https://scan.vivreplay.com/api/xenith-egress";
     localBindingConfig.vars.IPAYMU_MODE = "production";
