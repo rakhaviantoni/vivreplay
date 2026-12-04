@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {db,errorResponse,HttpError,guard} from '@/lib/server/store';
 import {isCurrentUserAdmin} from '@/lib/server/admin-auth';
 import {decryptBankDetails} from '@/lib/server/payout-accounts';
+import {computePayoutFee} from '@/lib/market/payout-settlement';
 import {createXenithPayout,getXenithMode,hasXenithPaymentConfig,XenithApiError} from '@/lib/server/xenith';
 
 const updateSchema=z.object({
@@ -24,7 +25,7 @@ export async function PATCH(request:Request){
   try{
     guard(request);if(!await isCurrentUserAdmin())throw new HttpError(403,'Admin access is required.');
     const input=updateSchema.parse(await request.json());const d=db();
-    const current=await d.prepare('SELECT id,seller_id AS sellerId,bank_account_id AS bankAccountId,encrypted_bank_details AS encryptedBankDetails,amount,status FROM seller_payout_requests WHERE id=?').bind(input.id).first<{id:string;sellerId:string;bankAccountId:string;encryptedBankDetails:string;amount:number;status:string}>();
+    const current=await d.prepare('SELECT r.id,r.seller_id AS sellerId,r.bank_account_id AS bankAccountId,r.encrypted_bank_details AS encryptedBankDetails,r.amount,r.status,p.tier FROM seller_payout_requests r LEFT JOIN profiles p ON p.id=r.seller_id WHERE r.id=?').bind(input.id).first<{id:string;sellerId:string;bankAccountId:string;encryptedBankDetails:string;amount:number;status:string;tier:string|null}>();
     if(!current)throw new HttpError(404,'Withdrawal request not found.');
 
     if(input.action==='SEND_XENITH'){
@@ -35,12 +36,13 @@ export async function PATCH(request:Request){
       const baseUrl=process.env.VIVREPLAY_PUBLIC_URL?.trim().replace(/\/$/,'')||'https://vivreplay.com';
       const origin=getXenithMode()==='sandbox'?new URL(request.url).origin:baseUrl;
       const callbackUrl=process.env.XENITH_CALLBACK_URL?.trim()||`${origin}/api/checkout/xenith/callback`;
+      const netTransferAmount=computePayoutFee({amount:current.amount,isPro:current.tier==='pro'}).netAmount;
       let payout:Record<string,unknown>;
       try{
         payout=await createXenithPayout({
           referenceCode:current.id,
           customerReference:current.sellerId,
-          amount:current.amount,
+          amount:netTransferAmount,
           payoutMethod:bank.payoutMethod??'BANK_TRANSFER',
           channel:bank.bankCode,
           accountNumber:bank.accountNumber,

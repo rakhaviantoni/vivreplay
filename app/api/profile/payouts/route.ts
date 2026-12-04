@@ -1,13 +1,13 @@
 import {z} from 'zod';
 import {db,errorResponse,guard,HttpError,user} from '@/lib/server/store';
 import {fetchMarketPolicies} from '@/lib/market/policy';
-import {splitSellerEarnings,type SellerSettlementOrder} from '@/lib/market/payout-settlement';
+import {computePayoutFee,PAYOUT_FLAT_FEE,PAYOUT_FREE_THRESHOLD,PAYOUT_MINIMUM,splitSellerEarnings,type SellerSettlementOrder} from '@/lib/market/payout-settlement';
 import {emailPayoutRequest} from '@/lib/server/admin-notifications';
 import {notifyAdminsPush} from '@/lib/server/admin-push';
 import {decryptBankDetails} from '@/lib/server/payout-accounts';
 import {attemptAutoPayoutDispatch,AutoPayoutValidationError} from '@/lib/server/payout-auto-dispatch';
 
-const requestSchema=z.object({bankAccountId:z.string().uuid(),amount:z.number().int().min(1000).max(100000000000)});
+const requestSchema=z.object({bankAccountId:z.string().uuid(),amount:z.number().int().min(PAYOUT_MINIMUM,`Minimum withdrawal is Rp ${PAYOUT_MINIMUM.toLocaleString('id-ID')}.`).max(100000000000)});
 async function balances(ownerId:string,commissionPercent:number,sellerFeeMinimum:number){
   const d=db();
   const sellerEarning=`COALESCE(seller_net_amount,subtotal-MIN(subtotal,MAX(ROUND(subtotal*?/100.0),?)))+CASE WHEN json_extract(details,'$.shippingMethod')='manual' THEN MAX(0,shipping_fee-COALESCE(json_extract(details,'$.marketProShippingDiscount'),0)-COALESCE(json_extract(details,'$.marketDisputeResolution.shippingRefund'),0)) ELSE 0 END`;
@@ -31,7 +31,7 @@ export async function GET(){
       d.prepare('SELECT id FROM seller_payout_accounts WHERE owner_id=? AND is_default=1').bind(profile.id).first<{id:string}>(),
     ]);
     const publicBalance=(({availableBeforeRequests,...visible})=>visible)(balance);
-    return Response.json({...publicBalance,defaultBankAccountId:account?.id??null,minimumPayout:1000,sellerFeeMinimum:policies.sellerFeeMinimum},{headers:{'Cache-Control':'private, no-store'}});
+    return Response.json({...publicBalance,defaultBankAccountId:account?.id??null,minimumPayout:PAYOUT_MINIMUM,payoutFlatFee:PAYOUT_FLAT_FEE,freePayoutThreshold:PAYOUT_FREE_THRESHOLD,isPro:profile.tier==='pro',sellerFeeMinimum:policies.sellerFeeMinimum},{headers:{'Cache-Control':'private, no-store'}});
   }catch(error){return errorResponse(error)}
 }
 export async function POST(request:Request){
@@ -53,13 +53,14 @@ export async function POST(request:Request){
     }
 
     const sellerName=String(profile.display_name??profile.username??'A seller');
+    const payoutFee=computePayoutFee({amount:input.amount,isPro:profile.tier==='pro'});
     const bank=await decryptBankDetails(account.encryptedDetails,profile.id,account.id).catch(()=>null);
     let dispatch;
     try{
       dispatch=await attemptAutoPayoutDispatch(d,{
         payoutRequestId,
         sellerId:profile.id,
-        amount:input.amount,
+        amount:payoutFee.netAmount,
         bank,
         requestUrl:request.url,
       });
@@ -68,7 +69,7 @@ export async function POST(request:Request){
       throw err;
     }
     if(dispatch.autoDispatched){
-      return Response.json({ok:true,autoDispatched:true,status:dispatch.status,transactionReference:dispatch.transactionReference},{status:201,headers:{'Cache-Control':'no-store'}});
+      return Response.json({ok:true,autoDispatched:true,status:dispatch.status,transactionReference:dispatch.transactionReference,fee:payoutFee.fee,netAmount:payoutFee.netAmount},{status:201,headers:{'Cache-Control':'no-store'}});
     }
 
     await Promise.all([

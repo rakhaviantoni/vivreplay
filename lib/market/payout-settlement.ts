@@ -1,3 +1,19 @@
+export const PAYOUT_FLAT_FEE = 2_500;
+export const PAYOUT_FREE_THRESHOLD = 50_000;
+export const PAYOUT_MINIMUM = 10_000;
+
+export function computePayoutFee(input: { amount: number; isPro: boolean }): {
+  fee: number;
+  netAmount: number;
+  freeReason: 'pro' | 'threshold' | null;
+} {
+  const amount = Math.max(0, Math.round(Number(input.amount) || 0));
+  if (input.isPro) return { fee: 0, netAmount: amount, freeReason: 'pro' };
+  if (amount >= PAYOUT_FREE_THRESHOLD) return { fee: 0, netAmount: amount, freeReason: 'threshold' };
+  const fee = amount > PAYOUT_FLAT_FEE ? PAYOUT_FLAT_FEE : 0;
+  return { fee, netAmount: Math.max(0, amount - fee), freeReason: null };
+}
+
 export type SellerSettlementOrder={amount:number;paidAt:string|null;createdAt:string;details:string|null};
 
 export function payoutReleaseAt(order:SellerSettlementOrder){

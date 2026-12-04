@@ -36,6 +36,7 @@ import {MarketIntroOfferProgress} from '@/components/tcg/market-intro-offer-prog
 import {MarketMembershipComparison} from '@/components/tcg/market-membership-comparison';
 import {ProfileSocialsPanel} from '@/components/tcg/profile-socials-panel';
 import {IdrInput} from '@/components/ui/idr-input';
+import {computePayoutFee} from '@/lib/market/payout-settlement';
 import {CREDIT_TOPUP_PACKAGES,USD_CREDIT_TOPUP_PACKAGES} from '@/lib/market/credits';
 import {USD_PRO_PRICING} from '@/lib/market/global';
 
@@ -509,11 +510,25 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
         <span>{t('Processing','Diproses')} <b>{payoutSummary?new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(payoutSummary.reserved):'-'}</b></span>
       </div>
       {Boolean(payoutSummary?.pendingSettlement)&&<p className="market-payout-settlement-note"><span>{t('Waiting for payment settlement','Menunggu penyelesaian pembayaran')}</span><strong>{new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(payoutSummary!.pendingSettlement)}</strong>{payoutSummary?.nextSettlementAt&&<small>{t('Estimated availability','Perkiraan tersedia')} {new Intl.DateTimeFormat(locale==='ID'?'id-ID':'en-US',{dateStyle:'medium',timeZone:String(profile.timezone||'Asia/Jakarta')}).format(new Date(payoutSummary.nextSettlementAt))}</small>}</p>}
-      {payoutSummary&&payoutAccounts.length>0&&payoutSummary.available>=payoutSummary.minimumPayout&&<form className="market-payout-request" onSubmit={event=>void requestPayout(event)}>
-        <label>{t('Amount','Jumlah')}<IdrInput required value={payoutAmount} onValueChange={setPayoutAmount}/></label>
-        <label>{t('Send to','Kirim ke')}<Select value={payoutBankAccountId||undefined} onValueChange={setPayoutBankAccountId}><SelectTrigger><SelectValue placeholder={t('Select account','Pilih rekening')}/></SelectTrigger><SelectContent>{payoutAccounts.map(account=><SelectItem key={account.id} value={account.id}>{account.bankName} {t('ending in','berakhiran')} {account.lastFour}{account.isDefault?`, ${t('Default','Utama')}`:''}</SelectItem>)}</SelectContent></Select></label>
-        <button className="button primary" type="submit" disabled={payoutRequesting||payoutRequestPending||!payoutBankAccountId||Number(payoutAmount)<payoutSummary.minimumPayout||Number(payoutAmount)>payoutSummary.available}>{payoutRequesting?t('Requesting…','Meminta…'):payoutRequestPending?t('Withdrawal pending','Pencairan diproses'):t('Request withdrawal','Ajukan pencairan')}</button>
-      </form>}
+      {payoutSummary&&payoutAccounts.length>0&&payoutSummary.available>=payoutSummary.minimumPayout&&(()=>{
+        const parsedAmount=Math.max(0,Math.round(Number(payoutAmount)||0));
+        const feeBreakdown=computePayoutFee({amount:parsedAmount,isPro});
+        return <form className="market-payout-request" onSubmit={event=>void requestPayout(event)}>
+          <label>{t('Amount','Jumlah')}<IdrInput required value={payoutAmount} onValueChange={setPayoutAmount}/></label>
+          <label>{t('Send to','Kirim ke')}<Select value={payoutBankAccountId||undefined} onValueChange={setPayoutBankAccountId}><SelectTrigger><SelectValue placeholder={t('Select account','Pilih rekening')}/></SelectTrigger><SelectContent>{payoutAccounts.map(account=><SelectItem key={account.id} value={account.id}>{account.bankName} {t('ending in','berakhiran')} {account.lastFour}{account.isDefault?`, ${t('Default','Utama')}`:''}</SelectItem>)}</SelectContent></Select></label>
+          {parsedAmount>=payoutSummary.minimumPayout&&(
+            <p className="market-payout-fee-note" style={{gridColumn:'1/-1',margin:0,fontSize:'11px',color:'var(--muted)',display:'flex',justifyContent:'space-between',gap:'8px',flexWrap:'wrap'}}>
+              <span>
+                {feeBreakdown.fee===0
+                  ?(feeBreakdown.freeReason==='pro'?t('Transfer fee: Free (Market Pro)','Biaya transfer: Gratis (Market Pro)'):t('Transfer fee: Free (Rp 50,000+ withdrawal)','Biaya transfer: Gratis (pencairan Rp 50.000+)'))
+                  :t('Transfer fee: Rp 2,500 (Free for Rp 50,000+ or Market Pro)','Biaya transfer: Rp 2.500 (Gratis Rp 50.000+ atau Market Pro)')}
+              </span>
+              <strong style={{color:'var(--ink)'}}>{t('You receive:','Diterima:')} {new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(feeBreakdown.netAmount)}</strong>
+            </p>
+          )}
+          <button className="button primary" type="submit" disabled={payoutRequesting||payoutRequestPending||!payoutBankAccountId||parsedAmount<payoutSummary.minimumPayout||parsedAmount>payoutSummary.available}>{payoutRequesting?t('Requesting…','Meminta…'):payoutRequestPending?t('Withdrawal pending','Pencairan diproses'):t('Request withdrawal','Ajukan pencairan')}</button>
+        </form>;
+      })()}
       <div className="market-payout-history"><strong>{t('Withdrawal history','Riwayat pencairan')}</strong>{payoutSummary?.requests.length?payoutSummary.requests.slice(0,3).map(request=><div key={request.id}><span>{new Intl.DateTimeFormat(locale==='ID'?'id-ID':'en-US',{dateStyle:'medium',timeZone:String(profile.timezone||'Asia/Jakarta')}).format(new Date(request.createdAt.replace(' ','T')+'Z'))}</span><b>{new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:request.currency||'IDR',maximumFractionDigits:0}).format(request.amount)}</b><small>{({REQUESTED:t('Requested','Diajukan'),PROCESSING:t('Processing','Diproses'),PAID:t('Paid','Dibayar'),FAILED:t('Failed','Gagal')} as Record<string,string>)[request.status]??request.status}</small></div>):<p>{t('Withdrawals will appear here.','Riwayat pencairan akan muncul di sini.')}</p>}</div>
       <div className="market-payout-quick-heading"><div><strong>{t('Payout accounts','Rekening pencairan')}</strong></div>
         <button type="button" className="market-profile-quick-edit-link" onClick={()=>{setPayoutDraft({id:'',bankName:'',bankCode:'',payoutMethod:'BANK_TRANSFER',accountHolder:String(profile.display_name??''),accountNumber:'',verified:false,inquiryId:'',makeDefault:payoutAccounts.length===0});setPayoutEditing(true)}}><Plus size={15}/>{t('Add account','Tambah rekening')}</button>

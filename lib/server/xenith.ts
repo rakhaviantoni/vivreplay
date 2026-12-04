@@ -972,3 +972,28 @@ export async function getXenithPayoutDetail(payoutId: string): Promise<Record<st
   );
   return (res.data && typeof res.data === 'object' ? res.data : res) as Record<string, unknown>;
 }
+
+export async function simulateXenithSandboxPayin(payinId: string): Promise<Record<string, unknown>> {
+  if (getXenithMode() !== 'sandbox') {
+    throw new XenithApiError('Sandbox simulation is only available in sandbox mode.', 400, 'SANDBOX_ONLY');
+  }
+  const id = payinId.trim();
+  if (!id) {
+    throw new XenithApiError('Pay-in ID is required.', 400, 'INVALID_PAYIN_ID');
+  }
+  const detail = await getXenithPayinDetail(id).catch(() => null);
+  const amount = Math.round(Number(detail?.initiatedAmount ?? detail?.paymentAmount ?? 0));
+  const res = await xenithRequest<{ data?: Record<string, unknown> } & Record<string, unknown>>(
+    `/v1/payins/${encodeURIComponent(id)}/simulate`,
+    {
+      method: 'POST',
+      kind: 'write',
+      body: {
+        status: 'SUCCESS',
+        ...(Number.isFinite(amount) && amount > 0 ? { amount } : {}),
+      },
+      timeoutMs: 15_000,
+    },
+  );
+  return (res.data && typeof res.data === 'object' ? res.data : res) as Record<string, unknown>;
+}

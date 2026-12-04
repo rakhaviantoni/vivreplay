@@ -15,6 +15,7 @@ import { AdminLoadingSkeleton } from '@/components/admin/admin-loading-skeleton'
 type AdminOrder = {
   id: string;
   status: string;
+  paymentId?: string | null;
   subtotal: number;
   shippingFee: number;
   amount: number;
@@ -70,21 +71,49 @@ export function AdminOrdersManager() {
   const [slaFilter, setSlaFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<'newest' | 'slow-ship' | 'slow-deliver' | 'highest'>('newest');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [xenithMode, setXenithMode] = useState<'sandbox' | 'production'>('production');
+  const [simPayinId, setSimPayinId] = useState('');
+  const [simulating, setSimulating] = useState<string | null>(null);
+  const [simMessage, setSimMessage] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
       const res = await fetch('/api/admin/orders', { cache: 'no-store' });
-      const data = (await res.json()) as { orders?: AdminOrder[]; error?: string };
+      const data = (await res.json()) as { orders?: AdminOrder[]; xenithMode?: 'sandbox' | 'production'; error?: string };
       if (!res.ok) throw new Error(data.error || 'Could not load orders.');
       setOrders(data.orders ?? []);
+      setXenithMode(data.xenithMode === 'sandbox' ? 'sandbox' : 'production');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load orders.');
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const simulatePaid = async (opts: { payinId?: string; orderId?: string }) => {
+    const key = opts.payinId || opts.orderId || 'manual';
+    setSimulating(key);
+    setError('');
+    setSimMessage('');
+    try {
+      const res = await fetch('/api/admin/orders', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'SIMULATE_SANDBOX_PAID', ...opts }),
+      });
+      const data = (await res.json()) as { ok?: boolean; payinId?: string; error?: string };
+      if (!res.ok) throw new Error(data.error || 'Could not simulate payment.');
+      setSimMessage(`Simulated PAID for ${data.payinId ?? key}.`);
+      if (opts.payinId && opts.payinId === simPayinId.trim()) setSimPayinId('');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not simulate payment.');
+    } finally {
+      setSimulating(null);
+    }
+  };
 
   useEffect(() => {
     void load();
@@ -169,6 +198,27 @@ export function AdminOrdersManager() {
       </div>
 
       {error && <p className="admin-error">{error}</p>}
+      {simMessage && <p style={{ margin: '0 0 10px', padding: '8px 12px', borderRadius: 8, background: 'color-mix(in srgb, #2f9b67 12%, var(--surface))', color: '#20754a', fontSize: 13, fontWeight: 600 }}>{simMessage}</p>}
+
+      {xenithMode === 'sandbox' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10, background: 'var(--surface)' }}>
+          <strong style={{ fontSize: 12 }}>Sandbox Pay-In Simulator:</strong>
+          <input
+            value={simPayinId}
+            onChange={(e) => setSimPayinId(e.target.value)}
+            placeholder="payin-360-..."
+            style={{ flex: '1 1 240px', minHeight: 34, padding: '6px 10px', border: '1px solid var(--line)', borderRadius: 7, background: 'var(--surface-raised)', color: 'var(--ink)', fontSize: 12 }}
+          />
+          <button
+            type="button"
+            className="button secondary"
+            disabled={!simPayinId.trim() || simulating !== null}
+            onClick={() => void simulatePaid({ payinId: simPayinId.trim() })}
+          >
+            {simulating === simPayinId.trim() ? 'Simulating…' : 'Simulate Paid'}
+          </button>
+        </div>
+      )}
 
       <div className="admin-orders-kpis">
         <div className="admin-orders-kpi">
@@ -317,6 +367,17 @@ export function AdminOrdersManager() {
                     <small style={{ display: 'block', marginTop: 4, opacity: 0.75 }}>
                       {o.shippingStatus || 'No shipment'}
                     </small>
+                    {xenithMode === 'sandbox' && o.status === 'PENDING_PAYMENT' && o.paymentId && !o.paymentId.startsWith('CREATING:') && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        style={{ marginTop: 6, minHeight: 26, padding: '2px 8px', fontSize: 11 }}
+                        disabled={simulating !== null}
+                        onClick={() => void simulatePaid({ orderId: o.id })}
+                      >
+                        {simulating === o.id ? 'Simulating…' : 'Simulate Paid'}
+                      </button>
+                    )}
                   </td>
                   <td>
                     <strong>

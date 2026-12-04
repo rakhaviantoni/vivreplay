@@ -1,10 +1,14 @@
-import { db, errorResponse } from '@/lib/server/store';
+import { z } from 'zod';
+import { db, errorResponse, guard, HttpError } from '@/lib/server/store';
 import { isCurrentUserAdmin } from '@/lib/server/admin-auth';
+import { getXenithMode, simulateXenithSandboxPayin, XenithApiError } from '@/lib/server/xenith';
+import { fulfillCheckoutOrder } from '@/lib/server/checkout-orders';
 
 type RawOrderRow = {
   id: string;
   kind: string;
   status: string;
+  payment_id: string | null;
   subtotal: number;
   shipping_fee: number;
   amount: number;
@@ -85,7 +89,7 @@ export async function GET() {
     const database = db();
     const res = await database
       .prepare(
-        `SELECT o.id, o.kind, o.status, o.subtotal, o.shipping_fee, o.amount, o.currency,
+        `SELECT o.id, o.kind, o.status, o.payment_id, o.subtotal, o.shipping_fee, o.amount, o.currency,
                 o.details, o.shipping_status, o.shipping_waybill_id, o.shipping_tracking_url,
                 o.paid_at, o.dispatched_at, o.delivered_at, o.fulfilled_at, o.created_at,
                 o.listing_id, l.title AS listing_title,
@@ -110,6 +114,7 @@ export async function GET() {
       return {
         id: row.id,
         status: row.status,
+        paymentId: row.payment_id,
         subtotal: row.subtotal,
         shippingFee: row.shipping_fee,
         amount: row.amount,
@@ -137,7 +142,88 @@ export async function GET() {
       };
     });
 
-    return Response.json({ orders }, { headers: { 'Cache-Control': 'private, no-store' } });
+    return Response.json(
+      { orders, xenithMode: getXenithMode() },
+      { headers: { 'Cache-Control': 'private, no-store' } },
+    );
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+const simulateSchema = z.object({
+  action: z.literal('SIMULATE_SANDBOX_PAID'),
+  payinId: z.string().trim().min(4).max(160).optional(),
+  orderId: z.string().uuid().optional(),
+});
+
+export async function POST(request: Request) {
+  try {
+    guard(request);
+    if (!(await isCurrentUserAdmin())) throw new HttpError(403, 'Admin access is required.');
+    if (getXenithMode() !== 'sandbox') {
+      throw new HttpError(400, 'Sandbox simulation is only available in sandbox mode.');
+    }
+    const input = simulateSchema.parse(await request.json());
+    const database = db();
+    let payinId = input.payinId?.trim() ?? '';
+    if (!payinId && input.orderId) {
+      const row = await database
+        .prepare('SELECT payment_id AS paymentId FROM checkout_orders WHERE id = ?')
+        .bind(input.orderId)
+        .first<{ paymentId: string | null }>();
+      payinId = row?.paymentId?.trim() ?? '';
+    }
+    if (!payinId || payinId.startsWith('CREATING:')) {
+      throw new HttpError(400, 'Provide a valid Xenithpay pay-in ID.');
+    }
+
+    let simulated: Record<string, unknown>;
+    try {
+      simulated = await simulateXenithSandboxPayin(payinId);
+    } catch (err) {
+      if (err instanceof XenithApiError) {
+        throw new HttpError(err.status >= 400 && err.status < 500 ? 400 : 502, err.message);
+      }
+      throw err;
+    }
+
+    const order = await database
+      .prepare(
+        `SELECT id, kind, buyer_id AS buyerId, seller_id AS sellerId, listing_id AS listingId,
+                items, details, subtotal, currency, status
+         FROM checkout_orders WHERE payment_id = ? LIMIT 1`,
+      )
+      .bind(payinId)
+      .first<{
+        id: string;
+        kind: string;
+        buyerId: string;
+        sellerId: string | null;
+        listingId: string | null;
+        items: string;
+        details: string;
+        subtotal: number;
+        currency: string;
+        status: string;
+      }>();
+
+    if (order && order.status === 'PENDING_PAYMENT') {
+      await fulfillCheckoutOrder(database, {
+        id: order.id,
+        kind: order.kind,
+        buyerId: order.buyerId,
+        sellerId: order.sellerId,
+        listingId: order.listingId,
+        items: order.items,
+        details: order.details,
+        subtotal: order.subtotal,
+        currency: order.currency,
+        paymentId: payinId,
+      }).catch(() => undefined);
+    }
+
+    return Response.json({ ok: true, payinId, simulated, orderId: order?.id ?? null });
   } catch (error) {
     return errorResponse(error);
   }
