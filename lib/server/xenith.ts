@@ -981,16 +981,15 @@ export async function simulateXenithSandboxPayin(payinId: string): Promise<Recor
   if (!id) {
     throw new XenithApiError('Pay-in ID is required.', 400, 'INVALID_PAYIN_ID');
   }
-  const detail = await getXenithPayinDetail(id).catch(() => null);
-  const amount = Math.round(Number(detail?.initiatedAmount ?? detail?.paymentAmount ?? 0));
   const res = await xenithRequest<{ data?: Record<string, unknown> } & Record<string, unknown>>(
-    `/v1/payins/${encodeURIComponent(id)}/simulate`,
+    '/v1/simulator/transaction',
     {
       method: 'POST',
       kind: 'write',
       body: {
-        status: 'SUCCESS',
-        ...(Number.isFinite(amount) && amount > 0 ? { amount } : {}),
+        transactionId: id,
+        transactionCategory: 'payins',
+        transactionStatus: 'SUCCESS',
       },
       timeoutMs: 15_000,
     },
