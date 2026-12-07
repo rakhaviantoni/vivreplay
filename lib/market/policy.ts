@@ -108,6 +108,7 @@ export type BuyerFeeWaiverReason = 'pro' | 'credits_full' | 'credits_partial' | 
 export function calculateEffectiveBuyerFee(input: {
   subtotal: number;
   baseBuyerFeePercent: number;
+  proBuyerFeePercent?: number;
   buyerFeeMinimum?: number;
   buyerIsPro?: boolean;
   payWithCredits?: boolean;
@@ -116,19 +117,35 @@ export function calculateEffectiveBuyerFee(input: {
 }): {
   baseFee: number;
   effectiveFee: number;
+  coveredFee: number;
   waiverReason: BuyerFeeWaiverReason;
 } {
-  const baseFee = calculateBuyerServiceFee(
-    input.subtotal,
-    input.baseBuyerFeePercent,
-    input.buyerFeeMinimum ?? MARKET_BUYER_FEE_MINIMUM,
-  );
-  if (baseFee <= 0) return { baseFee: 0, effectiveFee: 0, waiverReason: null };
-  if (input.sellerCoversBuyerFee) return { baseFee, effectiveFee: 0, waiverReason: 'seller_covered' };
-  if (input.buyerIsPro) return { baseFee, effectiveFee: 0, waiverReason: 'pro' };
-  if (input.payWithCredits) return { baseFee, effectiveFee: 0, waiverReason: 'credits_full' };
-  if (input.applyCredits) return { baseFee, effectiveFee: Math.round(baseFee * 0.5), waiverReason: 'credits_partial' };
-  return { baseFee, effectiveFee: baseFee, waiverReason: null };
+  const min = input.buyerFeeMinimum ?? MARKET_BUYER_FEE_MINIMUM;
+  const baseFee = calculateBuyerServiceFee(input.subtotal, input.baseBuyerFeePercent, min);
+  if (baseFee <= 0) return { baseFee: 0, effectiveFee: 0, coveredFee: 0, waiverReason: null };
+  const proFee = input.proBuyerFeePercent !== undefined
+    ? calculateBuyerServiceFee(input.subtotal, input.proBuyerFeePercent, min)
+    : baseFee;
+  if (input.sellerCoversBuyerFee) {
+    return {
+      baseFee,
+      effectiveFee: 0,
+      coveredFee: input.buyerIsPro ? proFee : baseFee,
+      waiverReason: 'seller_covered',
+    };
+  }
+  const creditsFullFee = Math.round(baseFee * 0.5);
+  const creditsPartialFee = Math.round(baseFee * 0.75);
+  if (input.buyerIsPro && (!input.payWithCredits || proFee <= creditsFullFee)) {
+    return { baseFee, effectiveFee: proFee, coveredFee: 0, waiverReason: 'pro' };
+  }
+  if (input.payWithCredits) {
+    return { baseFee, effectiveFee: creditsFullFee, coveredFee: 0, waiverReason: 'credits_full' };
+  }
+  if (input.applyCredits) {
+    return { baseFee, effectiveFee: creditsPartialFee, coveredFee: 0, waiverReason: 'credits_partial' };
+  }
+  return { baseFee, effectiveFee: baseFee, coveredFee: 0, waiverReason: null };
 }
 
 export function calculateSellerServiceFee(subtotal: number, percent: number, minimum = MARKET_SELLER_FEE_MINIMUM): number {

@@ -19,7 +19,7 @@ export function MarketMembershipComparison({locale,selectedPeriod,freeListings,m
     [t('Cards in a bundle','Kartu dalam satu bundel'),bundleLabel(freeBundle),bundleLabel(selectedBundle)],
     [t('Product stock','Stok produk'),`${t('Up to','Maksimal')} ${format(freeProductStock)} ${t('units per listing','unit per listing')}`,`${t('Up to','Maksimal')} ${format(selectedProductStock)} ${t('units per listing','unit per listing')}`],
     [t('Listing period','Masa tayang'),`${freeDays} ${t('days','hari')}`,`${proDays} ${t('days','hari')}`],
-    [t('Market service fee','Biaya layanan Market'),`${freeFee}%`,t(`0% buyer / ${proFee}% seller`,`0% pembeli / ${proFee}% penjual`)],
+    [t('Market service fee','Biaya layanan Market'),`${freeFee}%`,t(`${proFee}% buyer / ${proFee}% seller`,`${proFee}% pembeli / ${proFee}% penjual`)],
     [t('Seller payout transfer fee','Biaya transfer pencairan'),t('Rp 2,500 under Rp 50k','Rp 2.500 di bawah Rp 50 rb'),t('Free (Rp 0 all withdrawals)','Gratis (Rp 0 semua pencairan)')],
     [t('Listing Boost / Spotlight','Sorotan Listing'),t('Pay per boost (from IDR 4,000)','Bayar per sorotan (mulai IDR 4.000)'),selectedIsAnnual?t('4 free 3-day boosts/mo (48/yr) + 60% off','4 sorotan 3 hari gratis/bln (48/thn) + diskon 60%'):t('2 free 3-day boosts/mo + 50% off','2 sorotan 3 hari gratis/bln + diskon 50%')],
     [t('Auctions & Snipe Protection','Lelang & Anti-Snipe'),t('Up to 2 active (24h schedule)','Maks. 2 aktif (jadwal 24 jam)'),selectedIsAnnual?t('Unlimited active (30d schedule)','Aktif tanpa batas (jadwal 30 hari)'):t('Up to 25 active (14d schedule)','Maks. 25 aktif (jadwal 14 hari)')],

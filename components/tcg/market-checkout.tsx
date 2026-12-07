@@ -71,7 +71,9 @@ export function MarketCheckout(){
   const selectedPaymentChoice=useRef<{method:PaymentOption['method'];channel:string}>({method:'qris',channel:'mpm'});
   const [buyerTier,setBuyerTier]=useState<'free'|'pro'>('free');
   const [buyerFeeMinimum,setBuyerFeeMinimum]=useState(MARKET_BUYER_FEE_MINIMUM);
-  const [buyerFeePercent,setBuyerFeePercent]=useState(1.5);
+  const [buyerFeePercent,setBuyerFeePercent]=useState(1.75);
+  const [standardBuyerFeePercent,setStandardBuyerFeePercent]=useState(1.75);
+  const [proBuyerFeePercent,setProBuyerFeePercent]=useState(0.75);
   const [voucherMinimum,setVoucherMinimum]=useState(MARKET_PRO_SHIPPING_VOUCHER_MIN_SUBTOTAL);
   const [shippingVouchersRemaining,setShippingVouchersRemaining]=useState(0);
   const [shippingVoucherPeriod,setShippingVoucherPeriod]=useState<'annual'|'monthly'|'none'>('none');
@@ -156,7 +158,7 @@ export function MarketCheckout(){
     Promise.all([
       listingsRequest,
       api<{origin:Origin|null}>('/api/shipping/origin',undefined,'GET'),
-      api<{available:boolean;sandbox?:boolean;paymentChannels?:PaymentOption[];paymentChannelStatus?:typeof paymentChannelStatus;buyerTier?:'free'|'pro';buyerFeeMinimum?:number;serviceFeePercent?:number;buyerFeePercent?:number;shippingVoucherMinSubtotal?:number;shippingVouchersRemaining?:number;shippingVoucherPeriod?:'annual'|'monthly'|'none'}>('/api/checkout/market',undefined,'GET'),
+      api<{available:boolean;sandbox?:boolean;paymentChannels?:PaymentOption[];paymentChannelStatus?:typeof paymentChannelStatus;buyerTier?:'free'|'pro';buyerFeeMinimum?:number;serviceFeePercent?:number;buyerFeePercent?:number;standardBuyerFeePercent?:number;proBuyerFeePercent?:number;shippingVoucherMinSubtotal?:number;shippingVouchersRemaining?:number;shippingVoucherPeriod?:'annual'|'monthly'|'none'}>('/api/checkout/market',undefined,'GET'),
     ]).then(([market,shipping,checkout])=>{
       if(!active)return;
       const checkoutLines=selectedCartLines;
@@ -176,7 +178,9 @@ export function MarketCheckout(){
       }
       setBuyerTier(checkout.buyerTier==='pro'?'pro':'free');
       setBuyerFeeMinimum(checkout.buyerFeeMinimum??MARKET_BUYER_FEE_MINIMUM);
-      setBuyerFeePercent(checkout.serviceFeePercent??checkout.buyerFeePercent??1.5);
+      setBuyerFeePercent(checkout.serviceFeePercent??checkout.buyerFeePercent??1.75);
+      setStandardBuyerFeePercent(checkout.standardBuyerFeePercent??1.75);
+      setProBuyerFeePercent(checkout.proBuyerFeePercent??0.75);
       setVoucherMinimum(checkout.shippingVoucherMinSubtotal??MARKET_PRO_SHIPPING_VOUCHER_MIN_SUBTOTAL);
       setShippingVouchersRemaining(checkout.shippingVouchersRemaining??0);
       setShippingVoucherPeriod(checkout.shippingVoucherPeriod??'none');
@@ -208,7 +212,8 @@ export function MarketCheckout(){
   const sellerCoversFee=Boolean(listing?.sellerCoversBuyerFee);
   const feeCalc=calculateEffectiveBuyerFee({
     subtotal,
-    baseBuyerFeePercent:buyerServiceFeePercent,
+    baseBuyerFeePercent:standardBuyerFeePercent,
+    proBuyerFeePercent,
     buyerFeeMinimum,
     buyerIsPro:buyerTier==='pro',
     applyCredits,
@@ -216,7 +221,8 @@ export function MarketCheckout(){
   });
   const fullCreditsFeeCalc=calculateEffectiveBuyerFee({
     subtotal,
-    baseBuyerFeePercent:buyerServiceFeePercent,
+    baseBuyerFeePercent:standardBuyerFeePercent,
+    proBuyerFeePercent,
     buyerFeeMinimum,
     buyerIsPro:buyerTier==='pro',
     payWithCredits:true,
@@ -225,7 +231,8 @@ export function MarketCheckout(){
   const buyerServiceFee=feeCalc.effectiveFee;
   const fullCreditsTotal=Math.max(0,subtotal+(rates.find(rate=>`${rate.courier_code}:${rate.courier_service_code}`===selectedRate)?.price??0)+fullCreditsFeeCalc.effectiveFee);
   const buyerFeeCap=getMarketBuyerFeeCap(subtotal);
-  const buyerFeeLabel=t(`Market service fee (${buyerServiceFeePercent}%)`,`Biaya layanan Market (${buyerServiceFeePercent.toLocaleString('id-ID')}%)`);
+  const displayFeePercent=feeCalc.effectiveFee<feeCalc.baseFee?standardBuyerFeePercent:buyerServiceFeePercent;
+  const buyerFeeLabel=t(`Market service fee (${displayFeePercent}%)`,`Biaya layanan Market (${displayFeePercent.toLocaleString('id-ID')}%)`);
   const currentRate=rates.find(rate=>`${rate.courier_code}:${rate.courier_service_code}`===selectedRate);
   const voucherEligible=buyerTier==='pro'&&shippingVouchersRemaining>0&&subtotal>=voucherMinimum;
   const baseShippingFee=currentRate?.baseShippingFee??currentRate?.price??0;
@@ -356,10 +363,10 @@ export function MarketCheckout(){
           {feeCalc.waiverReason==='seller_covered'
             ?<strong style={{color:'#20754a'}}>{t('Seller covers your service fee (Rp 0 buyer fee)','Penjual menanggung biaya layanan Anda (Rp 0 biaya pembeli)')}</strong>
             :feeCalc.waiverReason==='pro'
-              ?<strong style={{color:'#20754a'}}>{t('Market Pro perk: Rp 0 buyer service fee applied!','Keuntungan Market Pro: Biaya layanan pembeli Rp 0!')}</strong>
+              ?<strong style={{color:'#20754a'}}>{t(`Market Pro perk: ${proBuyerFeePercent}% buyer service fee applied!`,`Keuntungan Market Pro: Biaya layanan pembeli ${proBuyerFeePercent}% diterapkan!`)}</strong>
               :feeCalc.waiverReason==='credits_partial'
-                ?<strong style={{color:'#20754a'}}>{t('VivrePlay Credits perk: 50% off buyer service fee applied!','Keuntungan Kredit VivrePlay: Diskon 50% biaya layanan!')}</strong>
-                :<span>{t('Tip: Pay in full with VivrePlay Credits or join Market Pro for Rp 0 buyer service fee.','Tips: Bayar penuh pakai Kredit VivrePlay atau gabung Market Pro untuk Rp 0 biaya layanan.')}</span>}
+                ?<strong style={{color:'#20754a'}}>{t('VivrePlay Credits perk: 25% off buyer service fee applied!','Keuntungan Kredit VivrePlay: Diskon 25% biaya layanan diterapkan!')}</strong>
+                :<span>{t(`Tip: Pay in full with VivrePlay Credits (50% off fee) or join Market Pro (${proBuyerFeePercent}% fee).`,`Tips: Bayar penuh pakai Kredit VivrePlay (diskon 50% biaya) atau gabung Market Pro (biaya ${proBuyerFeePercent}%).`)}</span>}
         </div>
         <div style={{display:'grid',gap:'6px',marginTop:'10px',marginBottom:'10px'}}>
           <div style={{display:'flex',gap:'8px',alignItems:'center'}}>
@@ -417,7 +424,7 @@ export function MarketCheckout(){
         {!checkoutAvailable&&<MarketPaymentPreview amount={subtotal+shippingTotal-shippingDiscount+buyerServiceFee} currency={listing.currency} language={locale}/>}
         {checkoutAvailable&&creditBalance!==null&&creditBalance>=fullCreditsTotal&&currentRate&&!editingAddress&&contactComplete&&(
           <button type="button" className="button" style={{marginBottom:8}} disabled={submitting||quoting} onClick={()=>void startCheckout(true)}>
-            {submitting?t('Processing…','Memproses…'):t(`Pay in full with VivrePlay Credits (${formatMoney(fullCreditsTotal,listing.currency)}, Rp 0 fee)`,`Bayar penuh pakai Kredit VivrePlay (${formatMoney(fullCreditsTotal,listing.currency)}, Rp 0 biaya)`)}
+            {submitting?t('Processing…','Memproses…'):t(`Pay in full with VivrePlay Credits (${formatMoney(fullCreditsTotal,listing.currency)}, ${fullCreditsFeeCalc.effectiveFee===0?'Rp 0 fee':fullCreditsFeeCalc.waiverReason==='pro'?`${proBuyerFeePercent}% Pro fee`:'50% off fee'})`,`Bayar penuh pakai Kredit VivrePlay (${formatMoney(fullCreditsTotal,listing.currency)}, ${fullCreditsFeeCalc.effectiveFee===0?'Rp 0 biaya':fullCreditsFeeCalc.waiverReason==='pro'?`biaya Pro ${proBuyerFeePercent}%`:'diskon 50% biaya'})`)}
           </button>
         )}
         <button type="button" className={creditBalance!==null&&creditBalance>=fullCreditsTotal?'button secondary checkout-pay-button':'button checkout-pay-button'} disabled={!currentRate||editingAddress||submitting||!checkoutAvailable||!selectedPaymentOption||!contactComplete||quoting} onClick={()=>void startCheckout(false)}>{submitting?t('Preparing payment…','Menyiapkan pembayaran…'):checkoutAvailable?t('Continue to payment','Lanjut ke pembayaran'):t('Payment coming soon','Pembayaran segera tersedia')}</button>

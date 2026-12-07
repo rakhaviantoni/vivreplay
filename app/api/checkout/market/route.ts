@@ -54,7 +54,7 @@ export async function GET(){
       else if(paymentChannelStatus!=='provider_unavailable')paymentChannelStatus='no_active_channels';
     }
     const serviceFeePercent=policies[profile.tier==='pro'?'pro':'free'].commissionPercent;
-    return Response.json({available,sandbox:getXenithMode()==='sandbox',paymentChannels,paymentChannelStatus,buyerTier:profile.tier==='pro'?'pro':'free',buyerFeePercent:serviceFeePercent,serviceFeePercent,buyerFeeMinimum:policies.buyerFeeMinimum,buyerFeeCap:MARKET_BUYER_FEE_CAP,sellerFeePercent:serviceFeePercent,sellerFeeMinimum:policies.sellerFeeMinimum,shippingVoucherMinSubtotal:policies.shippingVoucherMinSubtotal,shippingVouchersRemaining,shippingVoucherPeriod},{headers:{'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie'}});
+    return Response.json({available,sandbox:getXenithMode()==='sandbox',paymentChannels,paymentChannelStatus,buyerTier:profile.tier==='pro'?'pro':'free',buyerFeePercent:serviceFeePercent,serviceFeePercent,standardBuyerFeePercent:policies.free.commissionPercent,proBuyerFeePercent:policies.pro.commissionPercent,buyerFeeMinimum:policies.buyerFeeMinimum,buyerFeeCap:MARKET_BUYER_FEE_CAP,sellerFeePercent:serviceFeePercent,sellerFeeMinimum:policies.sellerFeeMinimum,shippingVoucherMinSubtotal:policies.shippingVoucherMinSubtotal,shippingVouchersRemaining,shippingVoucherPeriod},{headers:{'Cache-Control':'private, no-store, max-age=0','Vary':'Cookie'}});
   }catch(error){return errorResponse(error)}
 }
 
@@ -286,7 +286,8 @@ export async function POST(request:Request){
     const buyerFeePercent=policies[buyerIsPro?'pro':'free'].commissionPercent;
     const feeCalc=calculateEffectiveBuyerFee({
       subtotal,
-      baseBuyerFeePercent:buyerFeePercent,
+      baseBuyerFeePercent:policies.free.commissionPercent,
+      proBuyerFeePercent:policies.pro.commissionPercent,
       buyerFeeMinimum:policies.buyerFeeMinimum,
       buyerIsPro,
       payWithCredits:Boolean(input.payWithCredits),
@@ -306,7 +307,7 @@ export async function POST(request:Request){
     const sellerPolicy=policies[sellerProfile?.tier==='pro'?'pro':'free'];
     const standardPolicy=policies.free;
     const sellerFeeAmount=calculateSellerServiceFee(subtotal,sellerPolicy.commissionPercent,policies.sellerFeeMinimum);
-    const sellerCoveredBuyerFee=feeCalc.waiverReason==='seller_covered'?feeCalc.baseFee:0;
+    const sellerCoveredBuyerFee=feeCalc.coveredFee;
     const sellerNetAmount=Math.max(0,subtotal-sellerFeeAmount-sellerCoveredBuyerFee);
     let appliedPromoCode:string|null=null;
     let promoDiscountAmount=0;
