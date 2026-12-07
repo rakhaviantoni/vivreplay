@@ -30,7 +30,7 @@ import {marketListingPath} from '@/lib/market/listing-url';
 import {PhoneInput} from '@/components/tcg/phone-input';
 import {MapPicker} from '@/components/tcg/map-picker';
 import {INDONESIAN_REGIONS,getCities,getDistricts,getSubdistricts} from '@/lib/indonesia-areas';
-import {MarketListingPriceEdit,MarketListingPriceTerms,MarketListingTitleEdit,MarketListingUnitPriceEdit} from '@/components/tcg/market-listing-inline-edit';
+import {MarketListingBuyerFeeToggle,MarketListingPriceEdit,MarketListingPriceTerms,MarketListingTitleEdit,MarketListingUnitPriceEdit} from '@/components/tcg/market-listing-inline-edit';
 import {MarketAddCardsModal} from '@/components/tcg/market-add-cards-modal';
 import {VaultSlabCase} from './vault/views/vault-slot-slab-plate';
 import type {EnrichedCollectionItem} from './vault/types';
@@ -1030,6 +1030,7 @@ export function MarketListingDetailView({
   const recoveredPrice=listingCards.reduce((sum,item)=>sum+Math.max(0,item.unitAmount)*Math.max(0,item.quantity),0);
   const [listingAmount, setListingAmount] = useState(listing.amount>0?listing.amount:recoveredPrice);
   const [listingNegotiable, setListingNegotiable] = useState(listing.negotiable!==false);
+  const [sellerCoversBuyerFee, setSellerCoversBuyerFee] = useState(Boolean(listing.sellerCoversBuyerFee));
   const [editableCards, setEditableCards] = useState(listingCards);
   const [expiresAt, setExpiresAt] = useState<string | undefined>(listing.expiresAt);
   const [status, setStatus] = useState<string>(['SOLD','SOLD_PENDING'].includes(initialStatus)?initialStatus:initialStatus==='CLOSED'?'CLOSED':initialExpired?'EXPIRED':initialStatus);
@@ -1239,6 +1240,10 @@ export function MarketListingDetailView({
             {listing.type==='WTS'&&<div>
               <dt>{t('Price terms','Ketentuan harga')}</dt>
               <dd>{canEditListing&&!editableCards.some(item=>item.sealedProductId)?<MarketListingPriceTerms listingId={listing.id} negotiable={listingNegotiable} language={language} onSaved={setListingNegotiable}/>:listingNegotiable===false?t('Firm price','Harga pas'):t('Negotiable','Bisa ditawar')}</dd>
+            </div>}
+            {listing.type==='WTS'&&(canEditListing||sellerCoversBuyerFee)&&<div>
+              <dt>{t('Buyer service fee','Biaya layanan pembeli')}</dt>
+              <dd>{canEditListing&&!editableCards.some(item=>item.sealedProductId)?<MarketListingBuyerFeeToggle listingId={listing.id} sellerCoversBuyerFee={sellerCoversBuyerFee} language={language} onSaved={setSellerCoversBuyerFee}/>:<span style={{display:'inline-block',padding:'2px 8px',borderRadius:'999px',background:'color-mix(in srgb, #2f9b67 16%, var(--surface))',color:'#20754a',border:'1px solid color-mix(in srgb, #2f9b67 35%, transparent)',fontSize:'11.5px',fontWeight:700}}>{t('0% Buyer Fee','0% Biaya Pembeli')}</span>}</dd>
             </div>}
             {isBuying ? <div>
               <dt>{t('Location', 'Lokasi')}</dt>
