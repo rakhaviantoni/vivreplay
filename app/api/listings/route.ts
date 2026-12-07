@@ -23,7 +23,7 @@ const auctionSchema=z.object({
   fixedHours:z.number().int().min(1).max(168).optional(),
   fixedEndsAt:z.string().trim().max(64).optional(),
 });
-const schema=z.object({instanceId:z.string().uuid().optional(),amount:z.number().int().positive().max(100000000000),currency:z.enum(['IDR','USD']).default('IDR'),tradeScope:z.enum(['ID_ONLY','GLOBAL_ONLY','BOTH']).default('ID_ONLY'),intlShippingFee:z.number().int().nonnegative().max(100000000).nullable().optional(),intlShippingNote:z.string().trim().max(240).nullable().optional(),quantity:z.number().int().positive().max(MARKET_ABSOLUTE_MAX_LISTING_COPIES),city:z.string().trim().min(2).max(60),title:z.string().trim().min(3).max(100),type:z.enum(['WTS','WTB','WTA']).default('WTS'),negotiable:z.boolean().default(true),items:z.array(itemSchema).min(1).max(MARKET_ABSOLUTE_MAX_LISTING_COPIES).optional(),auction:auctionSchema.optional(),auctions:z.array(auctionSchema.extend({itemKey:z.string().trim().min(1).max(160)})).min(1).max(MARKET_ABSOLUTE_MAX_LISTING_COPIES).optional()});
+const schema=z.object({instanceId:z.string().uuid().optional(),amount:z.number().int().positive().max(100000000000),currency:z.enum(['IDR','USD']).default('IDR'),tradeScope:z.enum(['ID_ONLY','GLOBAL_ONLY','BOTH']).default('ID_ONLY'),intlShippingFee:z.number().int().nonnegative().max(100000000).nullable().optional(),intlShippingNote:z.string().trim().max(240).nullable().optional(),quantity:z.number().int().positive().max(MARKET_ABSOLUTE_MAX_LISTING_COPIES),city:z.string().trim().min(2).max(60),title:z.string().trim().min(3).max(100),type:z.enum(['WTS','WTB','WTA']).default('WTS'),negotiable:z.boolean().default(true),sellerCoversBuyerFee:z.boolean().default(false),items:z.array(itemSchema).min(1).max(MARKET_ABSOLUTE_MAX_LISTING_COPIES).optional(),auction:auctionSchema.optional(),auctions:z.array(auctionSchema.extend({itemKey:z.string().trim().min(1).max(160)})).min(1).max(MARKET_ABSOLUTE_MAX_LISTING_COPIES).optional()});
 
 function labelStyleFromSubgrades(value:string|Record<string,unknown>|null|undefined):'clear'|'standard'{
   try{
@@ -174,8 +174,8 @@ export async function POST(request:Request){
         : {...item,condition:owned.condition,productType:'RAW',gradingCompany:undefined,grade:undefined,certification:undefined};
     })):null;
     const result=await database.prepare(`
-      INSERT INTO listings (id,seller_id,printing_id,instance_id,title,amount,currency,trade_scope,intl_shipping_fee,intl_shipping_note,quantity,condition,type,city,expires_at,items,negotiable)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+      INSERT INTO listings (id,seller_id,printing_id,instance_id,title,amount,currency,trade_scope,intl_shipping_fee,intl_shipping_note,quantity,condition,type,city,expires_at,items,negotiable,seller_covers_buyer_fee)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
       WHERE ? <= ? - (
         COALESCE((SELECT SUM(CASE WHEN items IS NULL THEN quantity ELSE 0 END) FROM listings WHERE instance_id=? AND status='ACTIVE' AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)),0)
         + COALESCE((SELECT SUM(CAST(json_extract(entry.value,'$.quantity') AS INTEGER)) FROM listings l,json_each(l.items) entry WHERE json_extract(entry.value,'$.instanceId')=? AND l.status='ACTIVE' AND (l.expires_at IS NULL OR l.expires_at>CURRENT_TIMESTAMP)),0)
@@ -190,7 +190,7 @@ export async function POST(request:Request){
           + COALESCE((SELECT SUM(CAST(json_extract(entry.value,'$.quantity') AS INTEGER)) FROM listings l,json_each(l.items) entry WHERE json_extract(entry.value,'$.instanceId')=requested.instanceId AND l.status='ACTIVE' AND (l.expires_at IS NULL OR l.expires_at>CURRENT_TIMESTAMP)),0)
         )
       )
-    `).bind(id,profile.id,primary.printing_id,value.instanceId,value.title,value.amount,value.currency,value.tradeScope,value.intlShippingFee??null,value.intlShippingNote??null,value.quantity,primary.condition,value.type,value.city,expiresAt,itemsJson,value.negotiable?1:0,primaryQuantity,primary.quantity,value.instanceId,value.instanceId,itemsJson,profile.id).run();
+    `).bind(id,profile.id,primary.printing_id,value.instanceId,value.title,value.amount,value.currency,value.tradeScope,value.intlShippingFee??null,value.intlShippingNote??null,value.quantity,primary.condition,value.type,value.city,expiresAt,itemsJson,value.negotiable?1:0,value.sellerCoversBuyerFee?1:0,primaryQuantity,primary.quantity,value.instanceId,value.instanceId,itemsJson,profile.id).run();
     if(!result.meta.changes)throw new HttpError(409,'That quantity is already listed.');
     let createdAuction=null;
     let finalExpiresAt=expiresAt;

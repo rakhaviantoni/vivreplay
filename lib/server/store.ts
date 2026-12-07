@@ -184,6 +184,7 @@ export async function market(viewerId?:string,listingIds?:string[],gameSlug?:'on
       l.type,
       l.status,
       l.negotiable,
+      COALESCE(l.seller_covers_buyer_fee,0) AS sellerCoversBuyerFee,
       COALESCE(o.city,l.city) AS city,
       l.created_at AS createdAt,
       l.expires_at AS expiresAt,
@@ -237,6 +238,7 @@ export async function market(viewerId?:string,listingIds?:string[],gameSlug?:'on
     type:string;
     status:string;
     negotiable:number;
+    sellerCoversBuyerFee?:number;
     city:string;
     createdAt:string;
     expiresAt?:string;
@@ -385,6 +387,7 @@ export async function market(viewerId?:string,listingIds?:string[],gameSlug?:'on
       type: r.type,
       status:r.status,
       negotiable: r.negotiable !== 0,
+      sellerCoversBuyerFee: Boolean(r.sellerCoversBuyerFee),
       city: r.city,
       createdAt: r.createdAt,
       expiresAt: r.expiresAt,

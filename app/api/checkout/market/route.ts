@@ -7,7 +7,7 @@ import {getEnabledXenithPaymentChannels,getXenithPaymentChannelChoices,getXenith
 import {biteshipDestination,isBiteshipAreaId} from '@/lib/shipping/biteship-area';
 import {marketParcel} from '@/lib/market/sealed-products';
 import {shippingRateOptions} from '@/lib/server/shipping-quote-cache';
-import {fetchMarketPolicies,MARKET_BUYER_FEE_CAP,calculateBuyerServiceFee,calculateSellerServiceFee,getMarketBuyerFeeCap,MARKET_PRO_SHIPPING_VOUCHERS_PER_MONTH,MARKET_PRO_SHIPPING_VOUCHERS_PER_YEAR,MARKET_PRO_SHIPPING_VOUCHER_SHARE,MARKET_PRO_SHIPPING_VOUCHER_CAP} from '@/lib/market/policy';
+import {fetchMarketPolicies,MARKET_BUYER_FEE_CAP,calculateBuyerServiceFee,calculateEffectiveBuyerFee,calculateSellerServiceFee,getMarketBuyerFeeCap,MARKET_PRO_SHIPPING_VOUCHERS_PER_MONTH,MARKET_PRO_SHIPPING_VOUCHERS_PER_YEAR,MARKET_PRO_SHIPPING_VOUCHER_SHARE,MARKET_PRO_SHIPPING_VOUCHER_CAP} from '@/lib/market/policy';
 import {syncSocialListingStage} from '@/lib/server/postforme';
 import {getCreditWallet,spendCredits} from '@/lib/server/credits';
 import {previewCheckoutPromo} from '@/lib/server/credit-promos';
@@ -75,7 +75,7 @@ export async function POST(request:Request){
     if(!isIntl&&!selectedPaymentChannel)throw new HttpError(409,'That payment option is temporarily unavailable. Choose another method.');
     const database=db();
     await ensureListingGlobalSchema(database);
-    const listing=await database.prepare(`SELECT l.id,l.seller_id AS sellerId,COALESCE(l.printing_id,l.sealed_product_id) AS printingId,l.sealed_product_id AS sealedProductId,l.instance_id AS instanceId,l.title,l.amount,l.currency,COALESCE(l.trade_scope,'ID_ONLY') AS tradeScope,l.intl_shipping_fee AS intlShippingFee,l.intl_shipping_note AS intlShippingNote,l.quantity,l.type,l.status,l.items,l.expires_at AS expiresAt,o.area_id AS originAreaId,o.postal_code AS originPostalCode,o.label AS originLabel FROM listings l LEFT JOIN seller_shipping_origins o ON o.owner_id=l.seller_id WHERE l.id=?`).bind(input.listingId).first<{id:string;sellerId:string;printingId:string;sealedProductId:string|null;instanceId:string|null;title:string;amount:number;currency:string;tradeScope:string;intlShippingFee:number|null;intlShippingNote:string|null;quantity:number;type:string;status:string;items:string|null;expiresAt:string|null;originAreaId:string|null;originPostalCode:string|null;originLabel:string|null}>();
+    const listing=await database.prepare(`SELECT l.id,l.seller_id AS sellerId,COALESCE(l.printing_id,l.sealed_product_id) AS printingId,l.sealed_product_id AS sealedProductId,l.instance_id AS instanceId,l.title,l.amount,l.currency,COALESCE(l.trade_scope,'ID_ONLY') AS tradeScope,l.intl_shipping_fee AS intlShippingFee,l.intl_shipping_note AS intlShippingNote,l.quantity,l.type,l.status,l.items,l.expires_at AS expiresAt,COALESCE(l.seller_covers_buyer_fee,0) AS sellerCoversBuyerFee,o.area_id AS originAreaId,o.postal_code AS originPostalCode,o.label AS originLabel FROM listings l LEFT JOIN seller_shipping_origins o ON o.owner_id=l.seller_id WHERE l.id=?`).bind(input.listingId).first<{id:string;sellerId:string;printingId:string;sealedProductId:string|null;instanceId:string|null;title:string;amount:number;currency:string;tradeScope:string;intlShippingFee:number|null;intlShippingNote:string|null;quantity:number;type:string;status:string;items:string|null;expiresAt:string|null;sellerCoversBuyerFee:number;originAreaId:string|null;originPostalCode:string|null;originLabel:string|null}>();
     if(!listing||listing.status!=='ACTIVE'||(listing.expiresAt&&new Date(`${listing.expiresAt.replace(' ','T')}Z`).getTime()<=Date.now()))throw new HttpError(404,'This listing is no longer available.');
     if(!isIntl&&listing.tradeScope==='GLOBAL_ONLY')throw new HttpError(400,'This listing uses international shipping only.');
     if(isIntl&&listing.tradeScope==='ID_ONLY')throw new HttpError(400,'This listing ships within Indonesia only.');
@@ -284,7 +284,16 @@ export async function POST(request:Request){
     const buyerIsPro=buyerProfile?.tier==='pro';
     const policies=await fetchMarketPolicies(database);
     const buyerFeePercent=policies[buyerIsPro?'pro':'free'].commissionPercent;
-    const buyerServiceFeeAmount=calculateBuyerServiceFee(subtotal,buyerFeePercent,policies.buyerFeeMinimum);
+    const feeCalc=calculateEffectiveBuyerFee({
+      subtotal,
+      baseBuyerFeePercent:buyerFeePercent,
+      buyerFeeMinimum:policies.buyerFeeMinimum,
+      buyerIsPro,
+      payWithCredits:Boolean(input.payWithCredits),
+      applyCredits:Boolean(input.applyCredits),
+      sellerCoversBuyerFee:Boolean(listing.sellerCoversBuyerFee),
+    });
+    const buyerServiceFeeAmount=feeCalc.effectiveFee;
     const voucherMonth=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit'}).format(new Date());
     const voucherEligible=buyerIsPro&&input.useShippingVoucher&&subtotal>=policies.shippingVoucherMinSubtotal&&rate.price>0;
     const annualGrant=buyerIsPro?await database.prepare(`SELECT id,voucher_total AS voucherTotal FROM market_pro_voucher_grants WHERE owner_id=? AND starts_at<=CURRENT_TIMESTAMP AND expires_at>CURRENT_TIMESTAMP ORDER BY starts_at DESC LIMIT 1`).bind(profile.id).first<{id:string;voucherTotal:number}>().catch(()=>null):null;
@@ -297,7 +306,8 @@ export async function POST(request:Request){
     const sellerPolicy=policies[sellerProfile?.tier==='pro'?'pro':'free'];
     const standardPolicy=policies.free;
     const sellerFeeAmount=calculateSellerServiceFee(subtotal,sellerPolicy.commissionPercent,policies.sellerFeeMinimum);
-    const sellerNetAmount=Math.max(0,subtotal-sellerFeeAmount);
+    const sellerCoveredBuyerFee=feeCalc.waiverReason==='seller_covered'?feeCalc.baseFee:0;
+    const sellerNetAmount=Math.max(0,subtotal-sellerFeeAmount-sellerCoveredBuyerFee);
     let appliedPromoCode:string|null=null;
     let promoDiscountAmount=0;
     if(input.promoCode?.trim()){
@@ -310,7 +320,7 @@ export async function POST(request:Request){
     const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString().replace('T',' ').slice(0,19);
     if(rate.type!==input.courierType)throw new HttpError(409,'That delivery service changed. Choose an updated quote.');
     const availableCollectionMethods=Array.isArray(rate.available_collection_method)?rate.available_collection_method.filter((method):method is string=>method==='pickup'||method==='drop_off'):[];
-    const shipping={recipientName:address.recipientName,addressLine:address.addressLine,city:address.city,postalCode:address.postalCode,areaId:dropoff.areaId,latitude:address.latitude,longitude:address.longitude,phone:address.phone,courierName:rate.courier_name,courierServiceName:rate.courier_service_name,courierCode:rate.courier_code,courierServiceCode:rate.courier_service_code,courierCompany:rate.company,courierType:rate.type,availableCollectionMethods:availableCollectionMethods.length?availableCollectionMethods:['pickup'],insurance:insuranceFee&&(input.shippingInsurance||insuranceMandatory)?{value:subtotal,fee:insuranceFee}:null,sender:{recipientName:seller.recipientName,addressLine:seller.addressLine,city:seller.city,postalCode:seller.postalCode,areaId:pickup.areaId,latitude:seller.latitude,longitude:seller.longitude,phone:seller.phone},shippingLabel:address.label,marketFeePercent:sellerPolicy.commissionPercent,marketSellerFeeMinimum:policies.sellerFeeMinimum,marketSellerFeeAmount:sellerFeeAmount,marketSellerTier:sellerProfile?.tier==='pro'?'pro':'free',marketStandardFeePercent:standardPolicy.commissionPercent,marketBuyerFeePercent:buyerFeePercent,marketBuyerFeeAmount:buyerServiceFeeAmount,marketBuyerFeeCap:getMarketBuyerFeeCap(subtotal),marketBuyerTier:buyerIsPro?'pro':'free',marketProShippingDiscount:shippingDiscount,marketProShippingVoucherMonth:voucherAvailable&&!annualGrant?voucherMonth:null,marketProShippingVoucherGrantId:voucherAvailable?annualGrant?.id??null:null};
+    const shipping={recipientName:address.recipientName,addressLine:address.addressLine,city:address.city,postalCode:address.postalCode,areaId:dropoff.areaId,latitude:address.latitude,longitude:address.longitude,phone:address.phone,courierName:rate.courier_name,courierServiceName:rate.courier_service_name,courierCode:rate.courier_code,courierServiceCode:rate.courier_service_code,courierCompany:rate.company,courierType:rate.type,availableCollectionMethods:availableCollectionMethods.length?availableCollectionMethods:['pickup'],insurance:insuranceFee&&(input.shippingInsurance||insuranceMandatory)?{value:subtotal,fee:insuranceFee}:null,sender:{recipientName:seller.recipientName,addressLine:seller.addressLine,city:seller.city,postalCode:seller.postalCode,areaId:pickup.areaId,latitude:seller.latitude,longitude:seller.longitude,phone:seller.phone},shippingLabel:address.label,marketFeePercent:sellerPolicy.commissionPercent,marketSellerFeeMinimum:policies.sellerFeeMinimum,marketSellerFeeAmount:sellerFeeAmount,marketSellerTier:sellerProfile?.tier==='pro'?'pro':'free',marketStandardFeePercent:standardPolicy.commissionPercent,marketBuyerFeePercent:buyerFeePercent,marketBuyerFeeAmount:buyerServiceFeeAmount,marketBuyerFeeCap:getMarketBuyerFeeCap(subtotal),marketBuyerTier:buyerIsPro?'pro':'free',buyerFeeWaiverReason:feeCalc.waiverReason,sellerCoveredBuyerFee,marketProShippingDiscount:shippingDiscount,marketProShippingVoucherMonth:voucherAvailable&&!annualGrant?voucherMonth:null,marketProShippingVoucherGrantId:voucherAvailable?annualGrant?.id??null:null};
     const requested=new Map<string,{listingId:string;instanceId:string|null;printingId:string;quantity:number;capacity:number}>();
     for(const item of orderItems){const sourceListingId=item.listingId||listing.id;const key=`${sourceListingId}:${item.instanceId?`instance:${item.instanceId}`:`printing:${item.printingId}`}`;const entry=requested.get(key)??{listingId:sourceListingId,instanceId:item.instanceId??null,printingId:item.printingId,quantity:0,capacity:0};entry.quantity+=item.quantity;requested.set(key,entry);}
     for(const [sourceListingId,bundle] of bundleByListing){for(const item of bundle){const key=`${sourceListingId}:${item.instanceId?`instance:${item.instanceId}`:`printing:${item.printingId}`}`;const requestedEntry=requested.get(key);if(requestedEntry)requestedEntry.capacity+=item.quantity;}}

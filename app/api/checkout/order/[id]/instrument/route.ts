@@ -188,11 +188,12 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
     let buyerServiceFee=order.kind==='MARKET'&&Number.isSafeInteger(details.marketBuyerFeeAmount)?Number(details.marketBuyerFeeAmount):0;
     const shippingDiscount=order.kind==='MARKET'&&Number.isSafeInteger(details.marketProShippingDiscount)?Number(details.marketProShippingDiscount):0;
     const promoDiscount=order.kind==='MARKET'&&Number.isSafeInteger(details.promoDiscountAmount)?Number(details.promoDiscountAmount):0;
+    const creditsApplied=order.kind==='MARKET'&&Number.isSafeInteger(details.creditsApplied)?Number(details.creditsApplied):0;
     // The order's saved subtotal and delivery fee are the checkout snapshot. Rebuilding
     // the total from card lines can drift for grouped or repriced listings, even though
     // the amount shown to the buyer is still correct.
     if(order.kind==='MARKET'){
-      const savedFee=order.amount-order.subtotal-order.shippingFee+shippingDiscount+promoDiscount;
+      const savedFee=order.amount-order.subtotal-order.shippingFee+shippingDiscount+promoDiscount+creditsApplied;
       if(!Number.isSafeInteger(savedFee)||savedFee<0)throw new HttpError(409,'This order needs to be refreshed before payment.');
       if(savedFee!==buyerServiceFee){
         buyerServiceFee=savedFee;
@@ -201,7 +202,7 @@ export async function POST(request:Request,{params}:{params:Promise<{id:string}>
       }
     }
     const total=order.kind==='MARKET'
-      ?Math.max(0,order.subtotal+order.shippingFee-shippingDiscount+buyerServiceFee-promoDiscount)
+      ?Math.max(0,order.subtotal+order.shippingFee-shippingDiscount+buyerServiceFee-promoDiscount-creditsApplied)
       :productLines.reduce((sum,item)=>sum+item.quantity*item.unitPrice,0);
     if(total!==order.amount)throw new HttpError(409,'This order needs to be refreshed before payment.');
     const availableChannels=await getEnabledXenithPaymentChannels(database,{forceRefresh:true}).catch(()=>{throw new HttpError(503,'Payment options could not be refreshed. Try again shortly.');});

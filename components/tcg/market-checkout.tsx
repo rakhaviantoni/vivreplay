@@ -9,7 +9,8 @@ import {MarketPaymentMethodPicker,estimatePaymentFee,defaultPaymentOptions,type 
 import {useSearchParams} from 'next/navigation';
 import {useLocalizedRouter as useRouter} from '@/lib/use-localized-router';
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowLeftIcon as ArrowLeft,MapPinIcon as MapPin,MinusIcon as Minus,PlusIcon as Plus,ShieldCheckIcon as ShieldCheck,ShoppingCartIcon as Cart,TruckIcon as Truck,XIcon as X} from '@phosphor-icons/react';
+import {ArrowLeftIcon as ArrowLeft,MapPinIcon as MapPin,MinusIcon as Minus,PlusIcon as Plus,ShieldCheckIcon as ShieldCheck,ShoppingCartIcon as Cart,TagIcon as Tag,TruckIcon as Truck,XIcon as X} from '@phosphor-icons/react';
+import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '@/components/ui/dialog';
 import {formatMoney,Listing} from '@/packages/domain';
 import {cardFor,Card} from '@/packages/card-data/catalog';
 import {api,useAccount} from '@/lib/client';
@@ -22,7 +23,7 @@ import {toast} from 'sonner';
 import {isBiteshipAreaId} from '@/lib/shipping/biteship-area';
 import {loadShippingRegionOptions,type ShippingRegionOption} from '@/lib/shipping/region-options';
 import {marketListingPath} from '@/lib/market/listing-url';
-import {MARKET_BUYER_FEE_MINIMUM,getMarketBuyerFeeCap,calculateBuyerServiceFee,MARKET_PRO_SHIPPING_VOUCHER_MIN_SUBTOTAL,MARKET_PRO_SHIPPING_VOUCHER_SHARE,MARKET_PRO_SHIPPING_VOUCHER_CAP} from '@/lib/market/policy';
+import {MARKET_BUYER_FEE_MINIMUM,getMarketBuyerFeeCap,calculateBuyerServiceFee,calculateEffectiveBuyerFee,MARKET_PRO_SHIPPING_VOUCHER_MIN_SUBTOTAL,MARKET_PRO_SHIPPING_VOUCHER_SHARE,MARKET_PRO_SHIPPING_VOUCHER_CAP} from '@/lib/market/policy';
 import {formatDeliveryAddress} from '@/lib/market/address-format';
 
 type Origin={addressLine:string;city:string;postalCode:string;areaId:string|null;recipientName:string|null;phone:string|null;latitude?:number|null;longitude?:number|null;regionNames?:{province?:string;city?:string;district?:string;subdistrict?:string}};
@@ -83,9 +84,12 @@ export function MarketCheckout(){
   const [promoCodeInput,setPromoCodeInput]=useState('');
   const [promoApplying,setPromoApplying]=useState(false);
   const [promoPreview,setPromoPreview]=useState<{eligible:boolean;code:string|null;rewardType?:'DISCOUNT'|'PRO_DAYS';rewardDays?:number;bonusAmount:number;partnerName?:string|null;reason?:string}|null>(null);
+  const [availablePromos,setAvailablePromos]=useState<Array<{code:string;title:string;rewardType:'DISCOUNT'|'PRO_DAYS';rewardDays:number;bonusPercent:number;maxBonus:number;minAmount:number;eligible:boolean;bonusAmount:number;reason?:string}>>([]);
+  const [promoModalOpen,setPromoModalOpen]=useState(false);
   useEffect(()=>{
     if(!account)return;
     fetch('/api/market/credits',{cache:'no-store'}).then(r=>(r.ok?r.json():null) as Promise<{balance?:number}|null>).then(d=>{if(d&&typeof d.balance==='number')setCreditBalance(d.balance)}).catch(()=>undefined);
+    fetch('/api/market/credits/promo?list=1',{cache:'no-store'}).then(r=>(r.ok?r.json():null) as Promise<{promos?:typeof availablePromos}|null>).then(d=>{if(d&&Array.isArray(d.promos))setAvailablePromos(d.promos)}).catch(()=>undefined);
   },[account]);
   const [error,setError]=useState('');
   const [quoteError,setQuoteError]=useState('');
@@ -201,7 +205,25 @@ export function MarketCheckout(){
   },[selectedCards,listing?.id,listing?.title]);
   const subtotal=selectedCards.reduce((sum,item)=>sum+item.unitAmount*item.quantity,0);
   const buyerServiceFeePercent=buyerFeePercent;
-  const buyerServiceFee=calculateBuyerServiceFee(subtotal,buyerServiceFeePercent,buyerFeeMinimum);
+  const sellerCoversFee=Boolean(listing?.sellerCoversBuyerFee);
+  const feeCalc=calculateEffectiveBuyerFee({
+    subtotal,
+    baseBuyerFeePercent:buyerServiceFeePercent,
+    buyerFeeMinimum,
+    buyerIsPro:buyerTier==='pro',
+    applyCredits,
+    sellerCoversBuyerFee:sellerCoversFee,
+  });
+  const fullCreditsFeeCalc=calculateEffectiveBuyerFee({
+    subtotal,
+    baseBuyerFeePercent:buyerServiceFeePercent,
+    buyerFeeMinimum,
+    buyerIsPro:buyerTier==='pro',
+    payWithCredits:true,
+    sellerCoversBuyerFee:sellerCoversFee,
+  });
+  const buyerServiceFee=feeCalc.effectiveFee;
+  const fullCreditsTotal=Math.max(0,subtotal+(rates.find(rate=>`${rate.courier_code}:${rate.courier_service_code}`===selectedRate)?.price??0)+fullCreditsFeeCalc.effectiveFee);
   const buyerFeeCap=getMarketBuyerFeeCap(subtotal);
   const buyerFeeLabel=t(`Market service fee (${buyerServiceFeePercent}%)`,`Biaya layanan Market (${buyerServiceFeePercent.toLocaleString('id-ID')}%)`);
   const currentRate=rates.find(rate=>`${rate.courier_code}:${rate.courier_service_code}`===selectedRate);
@@ -329,11 +351,23 @@ export function MarketCheckout(){
             })}
           </section>;
         })}</div>
-        <dl className="checkout-totals"><div><dt>{hasMixedItems?t('Items','Item'):hasSealedProducts?t('Products','Produk'):t('Cards','Kartu')}</dt><dd>{formatMoney(subtotal,listing.currency)}</dd></div><div><dt>{t('Delivery','Pengiriman')}</dt><dd><button type="button" className="checkout-delivery-action" aria-controls={addressReady&&!editingAddress?'checkout-delivery-services':undefined} onClick={chooseDelivery}>{currentRate&&addressReady&&!editingAddress?`${formatMoney(baseShippingFee,listing.currency)} - ${t('Change','Ubah')}`:quoting?t('Loading rates…','Memuat ongkir…'):addressReady&&!editingAddress?t('Choose a service','Pilih layanan'):editingAddress?t('Save delivery address','Simpan alamat pengiriman'):t('Add delivery address','Tambahkan alamat pengiriman')}</button></dd></div>{(optionalInsuranceFee>0||includedInsuranceFee>0)&&<div><dt>{t('Shipping insurance','Asuransi pengiriman')}{currentRate?.insuranceMandatory&&<small className="checkout-insurance-included">{t('Required for this service','Wajib untuk layanan ini')}</small>}</dt><dd>{formatMoney(optionalInsuranceFee+includedInsuranceFee,listing.currency)}</dd></div>}{voucherEligible&&addressReady&&!editingAddress&&currentRate&&<div className="checkout-pro-voucher-choice"><dt><label><input type="checkbox" checked={useShippingVoucher} onChange={event=>setUseShippingVoucher(event.target.checked)}/><span>{t('Use a Pro delivery voucher','Gunakan voucher ongkir Pro')}<small>{shippingVoucherPeriod==='annual'?t(`${shippingVouchersRemaining} left for your annual plan. 50% off, up to ${formatMoney(MARKET_PRO_SHIPPING_VOUCHER_CAP,'IDR')}`,`${shippingVouchersRemaining} tersisa untuk paket tahunan. Diskon 50%, maksimal ${formatMoney(MARKET_PRO_SHIPPING_VOUCHER_CAP,'IDR')}`):t(`${shippingVouchersRemaining} left this month. 50% off, up to ${formatMoney(MARKET_PRO_SHIPPING_VOUCHER_CAP,'IDR')}`,`${shippingVouchersRemaining} tersisa bulan ini. Diskon 50%, maksimal ${formatMoney(MARKET_PRO_SHIPPING_VOUCHER_CAP,'IDR')}`)}</small></span></label></dt><dd>{shippingDiscount>0?`−${formatMoney(shippingDiscount,listing.currency)}`:formatMoney(0,listing.currency)}</dd></div>}<div><dt>{buyerFeeLabel}</dt><dd>{formatMoney(buyerServiceFee,listing.currency)}</dd></div>{promoDiscount>0&&<div><dt>{t(`Promo (${promoPreview?.code})`,`Promo (${promoPreview?.code})`)}</dt><dd>−{formatMoney(promoDiscount,listing.currency)}</dd></div>}{applyCredits&&creditBalance&&creditBalance<paymentBaseTotal&&<div><dt>{t('VivrePlay Credits','Kredit VivrePlay')}</dt><dd>−{formatMoney(creditBalance,listing.currency)}</dd></div>}{selectedPaymentOption&&selectedPaymentOption.method!=='qris'&&<div><dt>{t('Payment fee (estimate)','Perkiraan biaya pembayaran')}</dt><dd>{formatMoney(estimatedGatewayFee,listing.currency)}</dd></div>}<div className="checkout-grand-total"><dt>{t('Total','Total')}</dt><dd>{formatMoney(Math.max(0,paymentBaseTotal-(applyCredits&&creditBalance&&creditBalance<paymentBaseTotal?creditBalance:0))+estimatedGatewayFee,listing.currency)}</dd></div></dl>
+        <dl className="checkout-totals"><div><dt>{hasMixedItems?t('Items','Item'):hasSealedProducts?t('Products','Produk'):t('Cards','Kartu')}</dt><dd>{formatMoney(subtotal,listing.currency)}</dd></div><div><dt>{t('Delivery','Pengiriman')}</dt><dd><button type="button" className="checkout-delivery-action" aria-controls={addressReady&&!editingAddress?'checkout-delivery-services':undefined} onClick={chooseDelivery}>{currentRate&&addressReady&&!editingAddress?`${formatMoney(baseShippingFee,listing.currency)} - ${t('Change','Ubah')}`:quoting?t('Loading rates…','Memuat ongkir…'):addressReady&&!editingAddress?t('Choose a service','Pilih layanan'):editingAddress?t('Save delivery address','Simpan alamat pengiriman'):t('Add delivery address','Tambahkan alamat pengiriman')}</button></dd></div>{(optionalInsuranceFee>0||includedInsuranceFee>0)&&<div><dt>{t('Shipping insurance','Asuransi pengiriman')}{currentRate?.insuranceMandatory&&<small className="checkout-insurance-included">{t('Required for this service','Wajib untuk layanan ini')}</small>}</dt><dd>{formatMoney(optionalInsuranceFee+includedInsuranceFee,listing.currency)}</dd></div>}{voucherEligible&&addressReady&&!editingAddress&&currentRate&&<div className="checkout-pro-voucher-choice"><dt><label><input type="checkbox" checked={useShippingVoucher} onChange={event=>setUseShippingVoucher(event.target.checked)}/><span>{t('Use a Pro delivery voucher','Gunakan voucher ongkir Pro')}<small>{shippingVoucherPeriod==='annual'?t(`${shippingVouchersRemaining} left for your annual plan. 50% off, up to ${formatMoney(MARKET_PRO_SHIPPING_VOUCHER_CAP,'IDR')}`,`${shippingVouchersRemaining} tersisa untuk paket tahunan. Diskon 50%, maksimal ${formatMoney(MARKET_PRO_SHIPPING_VOUCHER_CAP,'IDR')}`):t(`${shippingVouchersRemaining} left this month. 50% off, up to ${formatMoney(MARKET_PRO_SHIPPING_VOUCHER_CAP,'IDR')}`,`${shippingVouchersRemaining} tersisa bulan ini. Diskon 50%, maksimal ${formatMoney(MARKET_PRO_SHIPPING_VOUCHER_CAP,'IDR')}`)}</small></span></label></dt><dd>{shippingDiscount>0?`−${formatMoney(shippingDiscount,listing.currency)}`:formatMoney(0,listing.currency)}</dd></div>}<div><dt>{buyerFeeLabel}</dt><dd>{feeCalc.effectiveFee<feeCalc.baseFee?<><s style={{opacity:.55,marginRight:6}}>{formatMoney(feeCalc.baseFee,listing.currency)}</s>{formatMoney(buyerServiceFee,listing.currency)}</>:formatMoney(buyerServiceFee,listing.currency)}</dd></div>{promoDiscount>0&&<div><dt>{t(`Promo (${promoPreview?.code})`,`Promo (${promoPreview?.code})`)}</dt><dd>−{formatMoney(promoDiscount,listing.currency)}</dd></div>}{applyCredits&&creditBalance&&creditBalance<paymentBaseTotal&&<div><dt>{t('VivrePlay Credits','Kredit VivrePlay')}</dt><dd>−{formatMoney(creditBalance,listing.currency)}</dd></div>}{selectedPaymentOption&&selectedPaymentOption.method!=='qris'&&<div><dt>{t('Payment fee (estimate)','Perkiraan biaya pembayaran')}</dt><dd>{formatMoney(estimatedGatewayFee,listing.currency)}</dd></div>}<div className="checkout-grand-total"><dt>{t('Total','Total')}</dt><dd>{formatMoney(Math.max(0,paymentBaseTotal-(applyCredits&&creditBalance&&creditBalance<paymentBaseTotal?creditBalance:0))+estimatedGatewayFee,listing.currency)}</dd></div></dl>
+        <div style={{margin:'8px 0',padding:'8px 10px',borderRadius:'8px',border:'1px solid color-mix(in srgb, #2f9b67 28%, var(--line))',background:'color-mix(in srgb, #2f9b67 8%, var(--surface))',fontSize:'11.5px',lineHeight:1.4,color:'var(--ink)'}}>
+          {feeCalc.waiverReason==='seller_covered'
+            ?<strong style={{color:'#20754a'}}>{t('Seller covers your service fee (Rp 0 buyer fee)','Penjual menanggung biaya layanan Anda (Rp 0 biaya pembeli)')}</strong>
+            :feeCalc.waiverReason==='pro'
+              ?<strong style={{color:'#20754a'}}>{t('Market Pro perk: Rp 0 buyer service fee applied!','Keuntungan Market Pro: Biaya layanan pembeli Rp 0!')}</strong>
+              :feeCalc.waiverReason==='credits_partial'
+                ?<strong style={{color:'#20754a'}}>{t('VivrePlay Credits perk: 50% off buyer service fee applied!','Keuntungan Kredit VivrePlay: Diskon 50% biaya layanan!')}</strong>
+                :<span>{t('Tip: Pay in full with VivrePlay Credits or join Market Pro for Rp 0 buyer service fee.','Tips: Bayar penuh pakai Kredit VivrePlay atau gabung Market Pro untuk Rp 0 biaya layanan.')}</span>}
+        </div>
         <div style={{display:'grid',gap:'6px',marginTop:'10px',marginBottom:'10px'}}>
           <div style={{display:'flex',gap:'8px',alignItems:'center'}}>
             <input style={{flex:1,minHeight:'36px',padding:'6px 10px',border:'1px solid var(--line)',borderRadius:'7px',background:'var(--surface-raised)',color:'var(--ink)',fontSize:'13px'}} placeholder={t('Promo or referral code (optional)','Kode promo atau referral (opsional)')} value={promoCodeInput} onChange={event=>setPromoCodeInput(event.target.value.toUpperCase())}/>
             <button type="button" className="button secondary" disabled={promoApplying} onClick={()=>void applyCheckoutPromo(promoCodeInput)}>{promoApplying?t('Checking…','Cek…'):t('Apply','Pakai')}</button>
+          </div>
+          <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
+            <button type="button" onClick={()=>setPromoModalOpen(true)} style={{display:'inline-flex',alignItems:'center',gap:5,padding:0,border:0,background:'transparent',color:'var(--accent)',fontSize:'12px',fontWeight:700,cursor:'pointer'}}><Tag size={13}/>{t('Browse promos','Lihat promo')}{availablePromos.length>0?` (${availablePromos.length})`:''}</button>
           </div>
           {promoPreview?.eligible&&<small style={{color:'#24724b',fontWeight:600}}>{promoPreview.rewardType==='PRO_DAYS'&&promoPreview.rewardDays?t(`+${promoPreview.rewardDays} days Market Pro included (${promoPreview.code})`,`+${promoPreview.rewardDays} hari Market Pro (${promoPreview.code})`):t(`Service fee discount −${formatMoney(promoDiscount,listing.currency)} (${promoPreview.code})`,`Diskon biaya layanan −${formatMoney(promoDiscount,listing.currency)} (${promoPreview.code})`)}</small>}
           {promoPreview&&!promoPreview.eligible&&promoPreview.reason&&<small style={{color:'var(--muted)'}}>{promoPreview.reason}</small>}
@@ -381,13 +415,49 @@ export function MarketCheckout(){
         {checkoutAvailable&&<MarketPaymentMethodPicker locale={locale} options={paymentOptions} amount={applyCredits&&creditBalance?Math.max(0,paymentBaseTotal-creditBalance):paymentBaseTotal} selectedMethod={selectedPaymentMethod} selectedChannel={selectedPaymentChannel} unavailableReason={paymentChannelStatus} onChange={(method,channel)=>{selectedPaymentChoice.current={method,channel};setSelectedPaymentMethod(method);setSelectedPaymentChannel(channel)}}/>}
         {error&&<p className="checkout-error" role="alert">{error}</p>}
         {!checkoutAvailable&&<MarketPaymentPreview amount={subtotal+shippingTotal-shippingDiscount+buyerServiceFee} currency={listing.currency} language={locale}/>}
-        {checkoutAvailable&&creditBalance!==null&&creditBalance>=paymentBaseTotal&&currentRate&&!editingAddress&&contactComplete&&(
+        {checkoutAvailable&&creditBalance!==null&&creditBalance>=fullCreditsTotal&&currentRate&&!editingAddress&&contactComplete&&(
           <button type="button" className="button" style={{marginBottom:8}} disabled={submitting||quoting} onClick={()=>void startCheckout(true)}>
-            {submitting?t('Processing…','Memproses…'):t(`Pay in full with VivrePlay Credits (${formatMoney(paymentBaseTotal,listing.currency)})`,`Bayar penuh pakai Kredit VivrePlay (${formatMoney(paymentBaseTotal,listing.currency)})`)}
+            {submitting?t('Processing…','Memproses…'):t(`Pay in full with VivrePlay Credits (${formatMoney(fullCreditsTotal,listing.currency)}, Rp 0 fee)`,`Bayar penuh pakai Kredit VivrePlay (${formatMoney(fullCreditsTotal,listing.currency)}, Rp 0 biaya)`)}
           </button>
         )}
-        <button type="button" className={creditBalance!==null&&creditBalance>=paymentBaseTotal?'button secondary checkout-pay-button':'button checkout-pay-button'} disabled={!currentRate||editingAddress||submitting||!checkoutAvailable||!selectedPaymentOption||!contactComplete||quoting} onClick={()=>void startCheckout(false)}>{submitting?t('Preparing payment…','Menyiapkan pembayaran…'):checkoutAvailable?t('Continue to payment','Lanjut ke pembayaran'):t('Payment coming soon','Pembayaran segera tersedia')}</button>
+        <button type="button" className={creditBalance!==null&&creditBalance>=fullCreditsTotal?'button secondary checkout-pay-button':'button checkout-pay-button'} disabled={!currentRate||editingAddress||submitting||!checkoutAvailable||!selectedPaymentOption||!contactComplete||quoting} onClick={()=>void startCheckout(false)}>{submitting?t('Preparing payment…','Menyiapkan pembayaran…'):checkoutAvailable?t('Continue to payment','Lanjut ke pembayaran'):t('Payment coming soon','Pembayaran segera tersedia')}</button>
       </section>
     </div>
+    <Dialog open={promoModalOpen} onOpenChange={setPromoModalOpen}>
+      <DialogContent className="market-promo-modal">
+        <DialogHeader>
+          <DialogTitle>{t('Available promo codes','Kode promo tersedia')}</DialogTitle>
+          <DialogDescription>{t('Apply a promo code to discount your buyer service fee or unlock bonus perks.','Terapkan kode promo untuk diskon biaya layanan atau bonus lainnya.')}</DialogDescription>
+        </DialogHeader>
+        {availablePromos.length?(
+          <div className="market-promo-modal-list">
+            {availablePromos.map(promo=>(
+              <div className="market-promo-modal-row" key={promo.code}>
+                <div className="market-promo-modal-copy">
+                  <div className="market-promo-modal-head">
+                    <span className="market-promo-code-chip">{promo.code}</span>
+                    <strong>{promo.title}</strong>
+                  </div>
+                  <small>
+                    {promo.rewardType==='PRO_DAYS'&&promo.rewardDays
+                      ?t(`+${promo.rewardDays} days Market Pro`,`+${promo.rewardDays} hari Market Pro`)
+                      :t(`Up to ${formatMoney(promo.maxBonus,'IDR')} off service fee`,`Diskon biaya layanan hingga ${formatMoney(promo.maxBonus,'IDR')}`)}
+                    {promo.minAmount>0?` (min. ${formatMoney(promo.minAmount,'IDR')})`:''}
+                  </small>
+                </div>
+                <button type="button" className="button secondary" onClick={()=>{setPromoCodeInput(promo.code);setPromoModalOpen(false);void applyCheckoutPromo(promo.code)}}>
+                  {t('Use','Pakai')}
+                </button>
+              </div>
+            ))}
+          </div>
+        ):(
+          <div className="market-promo-modal-empty">
+            <strong>{t('No public promo codes active right now','Belum ada kode promo publik yang aktif saat ini')}</strong>
+            <small>{t('You can still enter a partner or referral code manually.','Anda tetap bisa memasukkan kode partner atau referral secara manual.')}</small>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   </main>
 }

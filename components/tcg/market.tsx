@@ -790,6 +790,7 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
   });
   const [liveListingFeePercent,setLiveListingFeePercent]=useState<number|null>(null);
   const [listingNegotiable,setListingNegotiable]=useState(true);
+  const [sellerCoversBuyerFee,setSellerCoversBuyerFee]=useState(false);
   const [listingCity,setListingCity]=useState('');
   const [buyerCity,setBuyerCity]=useState('');
   const [profileQuickTab,setProfileQuickTab]=useState<'account'|'delivery'|'payouts'>(()=>!modalOnly&&searchParams.get('profile')==='payouts'?'payouts':'account');
@@ -1611,6 +1612,7 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
         city:listingType==='WTB'?buyerCity:(listingCity||'Jakarta'),
         type:listingType,
         negotiable:listingType==='WTA'?false:listingNegotiable,
+        sellerCoversBuyerFee:listingType==='WTS'?sellerCoversBuyerFee:false,
         ...(isMultiSlotAuction
           ?{auctions:multiSlotEntries.map(({cfg,itemKey})=>({
               itemKey,
@@ -2596,6 +2598,15 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
                 </label>
                 )}
                 {listingType!=='WTA'&&<MarketPriceMode value={listingNegotiable} onChange={setListingNegotiable} language={locale}/>}
+                {listingType==='WTS'&&(
+                  <label style={{display:'flex',alignItems:'flex-start',gap:'9px',padding:'10px 12px',border:'1px solid var(--line)',borderRadius:'9px',background:'var(--surface)',cursor:'pointer'}}>
+                    <input type="checkbox" checked={sellerCoversBuyerFee} onChange={event=>setSellerCoversBuyerFee(event.target.checked)} style={{marginTop:'2px',accentColor:'var(--accent)'}}/>
+                    <span style={{display:'grid',gap:'2px'}}>
+                      <strong style={{fontSize:'12.5px',color:'var(--ink)'}}>{locale==='ID'?'Tanggung biaya layanan pembeli (0% Biaya Pembeli)':'Cover buyer service fee (0% Buyer Fee badge)'}</strong>
+                      <small style={{fontSize:'11px',color:'var(--muted)',lineHeight:1.35}}>{locale==='ID'?'Pembeli melihat Rp 0 biaya layanan saat checkout. Membantu listing cepat terjual.':'Buyers see Rp 0 service fee at checkout, helping high-value listings sell faster.'}</small>
+                    </span>
+                  </label>
+                )}
                 {listingType==='WTA'&&(bundleCards.length===1||auctionBundleMode==='lot')&&(
                   <div className="market-auction-config">
                     <div className="form-row">

@@ -103,6 +103,34 @@ export function calculateBuyerServiceFee(subtotal: number, percent: number, mini
   return Math.min(Math.max(Math.round(safeSubtotal * Math.max(0, percent) / 100), Math.max(0, minimum)), getMarketBuyerFeeCap(safeSubtotal));
 }
 
+export type BuyerFeeWaiverReason = 'pro' | 'credits_full' | 'credits_partial' | 'seller_covered' | null;
+
+export function calculateEffectiveBuyerFee(input: {
+  subtotal: number;
+  baseBuyerFeePercent: number;
+  buyerFeeMinimum?: number;
+  buyerIsPro?: boolean;
+  payWithCredits?: boolean;
+  applyCredits?: boolean;
+  sellerCoversBuyerFee?: boolean;
+}): {
+  baseFee: number;
+  effectiveFee: number;
+  waiverReason: BuyerFeeWaiverReason;
+} {
+  const baseFee = calculateBuyerServiceFee(
+    input.subtotal,
+    input.baseBuyerFeePercent,
+    input.buyerFeeMinimum ?? MARKET_BUYER_FEE_MINIMUM,
+  );
+  if (baseFee <= 0) return { baseFee: 0, effectiveFee: 0, waiverReason: null };
+  if (input.sellerCoversBuyerFee) return { baseFee, effectiveFee: 0, waiverReason: 'seller_covered' };
+  if (input.buyerIsPro) return { baseFee, effectiveFee: 0, waiverReason: 'pro' };
+  if (input.payWithCredits) return { baseFee, effectiveFee: 0, waiverReason: 'credits_full' };
+  if (input.applyCredits) return { baseFee, effectiveFee: Math.round(baseFee * 0.5), waiverReason: 'credits_partial' };
+  return { baseFee, effectiveFee: baseFee, waiverReason: null };
+}
+
 export function calculateSellerServiceFee(subtotal: number, percent: number, minimum = MARKET_SELLER_FEE_MINIMUM): number {
   const safeSubtotal = Math.max(0, subtotal);
   if (!safeSubtotal) return 0;
