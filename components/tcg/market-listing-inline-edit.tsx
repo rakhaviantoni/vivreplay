@@ -195,3 +195,46 @@ export function MarketListingPriceTerms({listingId, negotiable, language = 'EN',
     </SelectContent>
   </Select>;
 }
+
+export function MarketListingBuyerFeeToggle({listingId, sellerCoversBuyerFee, language = 'EN', onSaved}: {
+  listingId: string; sellerCoversBuyerFee: boolean; language?: Language; onSaved: (next: boolean) => void;
+}) {
+  const id = language === 'ID';
+  const [busy, setBusy] = useState(false);
+  const toggle = async () => {
+    if (busy) return;
+    const next = !sellerCoversBuyerFee;
+    setBusy(true);
+    try {
+      const response = await fetch(`/api/listings/${encodeURIComponent(listingId)}`, {
+        method: 'PATCH', headers: {'content-type': 'application/json'}, body: JSON.stringify({action: 'buyer-fee-cover', sellerCoversBuyerFee: next}),
+      });
+      const result = await response.json() as {sellerCoversBuyerFee?: boolean; error?: string};
+      if (!response.ok) throw new Error(result.error || 'Could not update buyer fee setting.');
+      onSaved(result.sellerCoversBuyerFee ?? next);
+      toast.success(next
+        ? (id ? '0% Biaya Pembeli diaktifkan' : '0% Buyer Fee enabled')
+        : (id ? '0% Biaya Pembeli dinonaktifkan' : '0% Buyer Fee disabled'));
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'Could not update buyer fee setting.');
+    } finally { setBusy(false); }
+  };
+  return <button
+    type="button"
+    disabled={busy}
+    onClick={() => void toggle()}
+    title={id ? 'Tanggung biaya layanan pembeli (maks. 1.75%, min. Rp 2.000)' : 'Cover buyer service fee (up to 1.75%, min. Rp 2,000)'}
+    style={{
+      padding: '2px 8px',
+      borderRadius: '999px',
+      border: `1px solid ${sellerCoversBuyerFee ? 'color-mix(in srgb, #2f9b67 40%, transparent)' : 'var(--line)'}`,
+      background: sellerCoversBuyerFee ? 'color-mix(in srgb, #2f9b67 14%, var(--surface))' : 'transparent',
+      color: sellerCoversBuyerFee ? '#20754a' : 'var(--muted)',
+      fontSize: '11px',
+      fontWeight: 600,
+      cursor: busy ? 'wait' : 'pointer',
+    }}
+  >
+    {sellerCoversBuyerFee ? (id ? '0% Biaya Pembeli ✓' : '0% Buyer Fee ✓') : (id ? 'Tanggung biaya pembeli' : 'Cover buyer fee')}
+  </button>;
+}

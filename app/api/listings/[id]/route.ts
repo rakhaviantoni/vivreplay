@@ -50,7 +50,7 @@ export async function PATCH(req:Request,{params}:{params:Promise<{id:string}>}){
     guard(req);
     const p=await user();
     const {id}=await params;
-    const body=await req.json() as {action?:unknown;amount?:unknown;prices?:unknown;title?:unknown;negotiable?:unknown};
+    const body=await req.json() as {action?:unknown;amount?:unknown;prices?:unknown;title?:unknown;negotiable?:unknown;sellerCoversBuyerFee?:unknown};
     if(body.action==='reorder-items'){
       const input=z.object({action:z.literal('reorder-items'),order:z.array(z.number().int().min(0).max(MARKET_ABSOLUTE_MAX_LISTING_COPIES-1)).min(2).max(MARKET_ABSOLUTE_MAX_LISTING_COPIES)}).parse(body);
       const d=db();
@@ -154,6 +154,16 @@ export async function PATCH(req:Request,{params}:{params:Promise<{id:string}>}){
         AND NOT EXISTS(SELECT 1 FROM checkout_orders o,json_each(o.items) j WHERE (json_extract(j.value,'$.listingId')=? OR (json_extract(j.value,'$.listingId') IS NULL AND o.listing_id=?)) AND o.status IN ('PENDING_PAYMENT','PROCESSING') AND (o.expires_at IS NULL OR o.expires_at>CURRENT_TIMESTAMP))`).bind(Number(body.negotiable),id,p.id,listing.negotiable,id,id).run();
       if(!changed.meta.changes)throw new HttpError(409,'An active checkout is using this listing. Try again after it closes.');
       return Response.json({ok:true,id,negotiable:body.negotiable});
+    }
+    if(body.action==='buyer-fee-cover'){
+      if(typeof body.sellerCoversBuyerFee!=='boolean')throw new HttpError(400,'Choose a valid buyer fee option.');
+      const d=db();
+      const listing=await d.prepare("SELECT COALESCE(seller_covers_buyer_fee,0) AS sellerCoversBuyerFee FROM listings WHERE id=? AND seller_id=? AND type='WTS' AND status IN ('ACTIVE','PAUSED')").bind(id,p.id).first<{sellerCoversBuyerFee:number}>();
+      if(!listing)throw new HttpError(404,'Listing not found or unavailable to edit.');
+      const changed=await d.prepare(`UPDATE listings SET seller_covers_buyer_fee=? WHERE id=? AND seller_id=? AND type='WTS' AND COALESCE(seller_covers_buyer_fee,0)=? AND status IN ('ACTIVE','PAUSED')
+        AND NOT EXISTS(SELECT 1 FROM checkout_orders o,json_each(o.items) j WHERE (json_extract(j.value,'$.listingId')=? OR (json_extract(j.value,'$.listingId') IS NULL AND o.listing_id=?)) AND o.status IN ('PENDING_PAYMENT','PROCESSING') AND (o.expires_at IS NULL OR o.expires_at>CURRENT_TIMESTAMP))`).bind(Number(body.sellerCoversBuyerFee),id,p.id,listing.sellerCoversBuyerFee,id,id).run();
+      if(!changed.meta.changes)throw new HttpError(409,'An active checkout is using this listing. Try again after it closes.');
+      return Response.json({ok:true,id,sellerCoversBuyerFee:body.sellerCoversBuyerFee});
     }
     if(body.action==='details'){
       const d=db();

@@ -126,7 +126,8 @@ export async function POST(request:Request){
     if(!input.lines?.length&&input.items.length>60)throw new HttpError(400,'Select up to 60 card entries.');
     if(input.offerId&&requestedLines.length!==1)throw new HttpError(400,'Accepted offers must be checked out on their listing.');
     if(requestedLines.length>10||new Set(requestedLines.map(line=>line.listingId)).size!==requestedLines.length)throw new HttpError(400,'Remove duplicate listings from the cart and try again.');
-    const listingRows=await database.prepare(`SELECT l.id,l.seller_id AS sellerId,COALESCE(l.printing_id,l.sealed_product_id) AS printingId,l.instance_id AS instanceId,l.title,l.amount,l.currency,l.quantity,l.type,l.status,l.items,l.expires_at AS expiresAt FROM listings l WHERE l.id IN (${requestedLines.map(()=>'?').join(',')})`).bind(...requestedLines.map(line=>line.listingId)).all<{id:string;sellerId:string;printingId:string;instanceId:string|null;title:string;amount:number;currency:string;quantity:number;type:string;status:string;items:string|null;expiresAt:string|null}>();
+    const listingRows=await database.prepare(`SELECT l.id,l.seller_id AS sellerId,COALESCE(l.printing_id,l.sealed_product_id) AS printingId,l.instance_id AS instanceId,l.title,l.amount,l.currency,l.quantity,l.type,l.status,l.items,l.expires_at AS expiresAt,COALESCE(l.seller_covers_buyer_fee,0) AS sellerCoversBuyerFee FROM listings l WHERE l.id IN (${requestedLines.map(()=>'?').join(',')})`).bind(...requestedLines.map(line=>line.listingId)).all<{id:string;sellerId:string;printingId:string;instanceId:string|null;title:string;amount:number;currency:string;quantity:number;type:string;status:string;items:string|null;expiresAt:string|null;sellerCoversBuyerFee:number}>();
+    const allListingsSellerCovered=listingRows.results.length>0&&listingRows.results.every(row=>Boolean(row.sellerCoversBuyerFee));
     const listingById=new Map(listingRows.results.map(row=>[row.id,row]));
     if(listingById.size!==requestedLines.length)throw new HttpError(404,'One or more listings are no longer available.');
     for(const row of listingRows.results){if(row.sellerId!==listing.sellerId)throw new HttpError(400,'A cart can only include listings from one seller.');const isWonAuction=row.type==='WTA'&&listing.id===row.id&&(row.status==='ACTIVE'||row.status==='ENDED'||row.status==='RESERVED');if(isWonAuction){row.amount=listing.amount;continue;}if(!(row.type==='WTS'||(acceptedOffer?.listingType==='WTB'&&row.type==='WTB'))||row.status!=='ACTIVE'||(row.expiresAt&&new Date(`${row.expiresAt.replace(' ','T')}Z`).getTime()<=Date.now()))throw new HttpError(409,'One or more listings are no longer available.');if(row.currency!==listing.currency)throw new HttpError(400,'Cart listings must use the same currency.');}
@@ -185,9 +186,19 @@ export async function POST(request:Request){
       const toUsd=(val:number)=>listing.currency==='USD'?val:convertMoney(val,'IDR','USD');
       const subtotalUsd=toUsd(subtotal);
       const shippingUsd=toUsd(rawIntlShipping);
-      const buyerFeeUsd=Math.max(50,Math.round((subtotalUsd*buyerFeePercent)/100));
+      const usdFeeCalc=calculateEffectiveBuyerFee({
+        subtotal:subtotalUsd,
+        baseBuyerFeePercent:policies.free.commissionPercent,
+        proBuyerFeePercent:policies.pro.commissionPercent,
+        buyerFeeMinimum:50,
+        buyerIsPro,
+        payWithCredits:true,
+        sellerCoversBuyerFee:allListingsSellerCovered,
+      });
+      const buyerFeeUsd=usdFeeCalc.effectiveFee;
+      const sellerCoveredBuyerUsd=usdFeeCalc.coveredFee;
       const sellerFeeUsd=Math.max(50,Math.round((subtotalUsd*sellerPolicy.commissionPercent)/100));
-      const sellerNetUsd=Math.max(0,subtotalUsd-sellerFeeUsd);
+      const sellerNetUsd=Math.max(0,subtotalUsd-sellerFeeUsd-sellerCoveredBuyerUsd);
       const totalUsd=subtotalUsd+shippingUsd+buyerFeeUsd;
       const id=crypto.randomUUID();
       const intlRecipient=input.intlRecipient!;
@@ -206,6 +217,8 @@ export async function POST(request:Request){
         courierType:'parcel',
         marketBuyerFeePercent:buyerFeePercent,
         marketBuyerFeeAmount:buyerFeeUsd,
+        buyerFeeWaiverReason:usdFeeCalc.waiverReason,
+        sellerCoveredBuyerFee:sellerCoveredBuyerUsd,
         marketSellerFeePercent:sellerPolicy.commissionPercent,
         marketSellerFeeAmount:sellerFeeUsd,
         originalListingCurrency:listing.currency,
@@ -292,7 +305,7 @@ export async function POST(request:Request){
       buyerIsPro,
       payWithCredits:Boolean(input.payWithCredits),
       applyCredits:Boolean(input.applyCredits),
-      sellerCoversBuyerFee:Boolean(listing.sellerCoversBuyerFee),
+      sellerCoversBuyerFee:allListingsSellerCovered,
     });
     const buyerServiceFeeAmount=feeCalc.effectiveFee;
     const voucherMonth=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit'}).format(new Date());

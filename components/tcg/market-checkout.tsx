@@ -209,7 +209,7 @@ export function MarketCheckout(){
   },[selectedCards,listing?.id,listing?.title]);
   const subtotal=selectedCards.reduce((sum,item)=>sum+item.unitAmount*item.quantity,0);
   const buyerServiceFeePercent=buyerFeePercent;
-  const sellerCoversFee=Boolean(listing?.sellerCoversBuyerFee);
+  const sellerCoversFee=cartMode?(cartListings.length>0&&cartListings.every(item=>Boolean(item.sellerCoversBuyerFee))):Boolean(listing?.sellerCoversBuyerFee);
   const feeCalc=calculateEffectiveBuyerFee({
     subtotal,
     baseBuyerFeePercent:standardBuyerFeePercent,
