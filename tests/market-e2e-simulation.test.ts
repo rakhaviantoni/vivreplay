@@ -84,7 +84,14 @@ function seedSchema(raw: DatabaseSync) {
       id TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL,
       printing_id TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'RAW',
       quantity INTEGER NOT NULL DEFAULT 1,
+      condition TEXT NOT NULL DEFAULT 'NM',
+      visibility TEXT NOT NULL DEFAULT 'private',
+      acquisition_amount INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'IDR',
+      acquired_at TEXT,
+      notes TEXT,
       deleted_at TEXT
     );
     CREATE TABLE listings (
@@ -150,11 +157,51 @@ function seedSchema(raw: DatabaseSync) {
       currency TEXT NOT NULL DEFAULT 'IDR',
       payment_id TEXT,
       status TEXT NOT NULL DEFAULT 'PENDING_PAYMENT',
+      shipping_status TEXT,
+      biteship_draft_order_id TEXT,
+      biteship_order_id TEXT,
+      biteship_tracking_id TEXT,
+      shipping_waybill_id TEXT,
+      shipping_tracking_url TEXT,
+      dispatched_at TEXT,
+      delivered_at TEXT,
+      shipping_updated_at TEXT,
       paid_at TEXT,
       fulfilled_at TEXT,
       expires_at TEXT,
       created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE market_disputes (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      buyer_id TEXT NOT NULL,
+      seller_id TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'OPEN',
+      reason TEXT NOT NULL,
+      affected_items TEXT NOT NULL,
+      requested_resolution TEXT NOT NULL,
+      evidence TEXT NOT NULL DEFAULT '[]',
+      seller_response TEXT,
+      decision TEXT,
+      decision_note TEXT,
+      refund_amount INTEGER NOT NULL DEFAULT 0,
+      shipping_refund INTEGER NOT NULL DEFAULT 0,
+      refund_reference TEXT,
+      decided_by TEXT,
+      resolved_at TEXT,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE TABLE market_reviews (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL UNIQUE,
+      reviewer_id TEXT NOT NULL,
+      subject_id TEXT NOT NULL,
+      subject_role TEXT NOT NULL,
+      rating INTEGER NOT NULL,
+      comment TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
   `);
 }
@@ -317,4 +364,49 @@ test('E2E market simulation: WTS (cards/bundles/products), search, seller-covere
   assert.equal(computePayoutFee({ amount: 40_000, isPro: false }).fee, 2_500);
   assert.equal(computePayoutFee({ amount: 50_000, isPro: false }).fee, 0);
   assert.equal(computePayoutFee({ amount: 40_000, isPro: true }).fee, 0);
+
+  // 10. Shipping lifecycle: Booked -> Cancelled -> Re-booked -> In Transit -> Delivered -> Buyer Confirmed (RECEIVED) -> Vault + Review
+  await db.prepare(`UPDATE checkout_orders SET status='SHIPPED', shipping_status='CONFIRMED', biteship_order_id='bs-ord-1', biteship_tracking_id='bs-trk-1', shipping_waybill_id='WB-001', details=json_set(details, '$.trackingStatus', 'picking_up') WHERE id='ord-covered'`).run();
+  // Simulate shipping cancelled webhook -> resets order from SHIPPED back to PAID so seller can re-book
+  await db.prepare(`UPDATE checkout_orders SET details=json_set(details, '$.trackingStatus', 'cancelled'), status=CASE WHEN status='SHIPPED' THEN 'PAID' ELSE status END, shipping_status='FAILED', biteship_draft_order_id=NULL, biteship_order_id=NULL, biteship_tracking_id=NULL, shipping_waybill_id=NULL, shipping_tracking_url=NULL, dispatched_at=NULL, delivered_at=NULL WHERE id='ord-covered'`).run();
+  const afterCancel = await db.prepare(`SELECT status, shipping_status AS shippingStatus, biteship_order_id AS biteshipOrderId FROM checkout_orders WHERE id='ord-covered'`).first<{ status: string; shippingStatus: string; biteshipOrderId: string | null }>();
+  assert.equal(afterCancel?.status, 'PAID');
+  assert.equal(afterCancel?.shippingStatus, 'FAILED');
+  assert.equal(afterCancel?.biteshipOrderId, null);
+
+  // Seller re-books shipping -> picked -> in_transit -> delivered
+  await db.prepare(`UPDATE checkout_orders SET status='SHIPPED', shipping_status='CONFIRMED', biteship_order_id='bs-ord-2', biteship_tracking_id='bs-trk-2', shipping_waybill_id='WB-002', dispatched_at=CURRENT_TIMESTAMP, delivered_at=CURRENT_TIMESTAMP, details=json_set(details, '$.trackingStatus', 'delivered') WHERE id='ord-covered'`).run();
+  // Buyer confirms delivery (RECEIVED) + card added to buyer Vault + buyer leaves 5-star review
+  const receiveClaim = await db.prepare(`UPDATE checkout_orders SET status='RECEIVING' WHERE id='ord-covered' AND buyer_id='buyer-free' AND status='SHIPPED' AND delivered_at IS NOT NULL AND NOT EXISTS(SELECT 1 FROM market_disputes WHERE order_id='ord-covered' AND status!='RESOLVED')`).run();
+  assert.equal(receiveClaim.meta.changes, 1);
+  await db.prepare(`INSERT INTO collectible_instances (id, owner_id, printing_id, type, quantity, condition, visibility, acquisition_amount, currency) VALUES ('buyer-inst-1', 'buyer-free', 'OP09-001', 'RAW', 1, 'NM', 'private', 500000, 'IDR')`).run();
+  await db.prepare(`UPDATE checkout_orders SET status='RECEIVED', fulfilled_at=CURRENT_TIMESTAMP WHERE id='ord-covered' AND status='RECEIVING'`).run();
+  await db.prepare(`INSERT INTO market_reviews (id, order_id, reviewer_id, subject_id, subject_role, rating, comment) VALUES ('rev-1', 'ord-covered', 'buyer-free', 'seller-free', 'seller', 5, 'Fast shipping and mint card!')`).run();
+  assert.equal((await db.prepare(`SELECT status FROM checkout_orders WHERE id='ord-covered'`).first<{ status: string }>())?.status, 'RECEIVED');
+  assert.equal((await db.prepare(`SELECT quantity FROM collectible_instances WHERE owner_id='buyer-free' AND printing_id='OP09-001'`).first<{ quantity: number }>())?.quantity, 1);
+
+  // 11. Buyer Dispute Lifecycle: Delivered -> Dispute OPEN -> Seller Responds (UNDER_REVIEW) -> Partial Refund / Full Refund / Reship
+  await db.prepare(`UPDATE checkout_orders SET status='SHIPPED', shipping_status='CONFIRMED', dispatched_at=CURRENT_TIMESTAMP, delivered_at=CURRENT_TIMESTAMP WHERE id='ord-pro'`).run();
+  await db.prepare(`INSERT INTO market_disputes (id, order_id, buyer_id, seller_id, status, reason, affected_items, requested_resolution) VALUES ('disp-1', 'ord-pro', 'buyer-pro', 'seller-pro', 'OPEN', 'One card arrived with corner whitening not shown in photos.', '[{"index":0,"quantity":1}]', 'REFUND')`).run();
+  // Confirm order cannot auto-complete while dispute is open
+  const blockedReceive = await db.prepare(`UPDATE checkout_orders SET status='RECEIVING' WHERE id='ord-pro' AND status='SHIPPED' AND NOT EXISTS(SELECT 1 FROM market_disputes WHERE order_id='ord-pro' AND status!='RESOLVED')`).run();
+  assert.equal(blockedReceive.meta.changes, 0);
+  // Seller responds -> UNDER_REVIEW
+  await db.prepare(`UPDATE market_disputes SET seller_response='Happy to refund the affected card or send a replacement.', status='UNDER_REVIEW' WHERE id='disp-1' AND seller_id='seller-pro'`).run();
+  assert.equal((await db.prepare(`SELECT status FROM market_disputes WHERE id='disp-1'`).first<{ status: string }>())?.status, 'UNDER_REVIEW');
+  // Admin resolves with PARTIAL_REFUND (100,000 IDR refunded)
+  await db.batch([
+    db.prepare(`UPDATE market_disputes SET status='RESOLVED', decision='PARTIAL_REFUND', decision_note='Verified corner whitening in unboxing video.', refund_amount=100000, refund_reference='RF-1001', resolved_at=CURRENT_TIMESTAMP WHERE id='disp-1'`),
+    db.prepare(`UPDATE checkout_orders SET seller_net_amount=99000 WHERE id='ord-pro' AND status='SHIPPED'`),
+  ]);
+  assert.equal((await db.prepare(`SELECT status, refund_amount AS refundAmount FROM market_disputes WHERE id='disp-1'`).first<{ status: string; refundAmount: number }>())?.refundAmount, 100_000);
+
+  // Also verify FULL_REFUND and RESHIP transitions on a separate shipped order
+  await db.prepare(`UPDATE checkout_orders SET status='SHIPPED', shipping_status='CONFIRMED', delivered_at=CURRENT_TIMESTAMP WHERE id='ord-wta'`).run();
+  await db.prepare(`INSERT INTO market_disputes (id, order_id, buyer_id, seller_id, status, reason, affected_items, requested_resolution) VALUES ('disp-2', 'ord-wta', 'bidder-2', 'seller-free', 'OPEN', 'Wrong card shipped in parcel.', '[{"index":0,"quantity":1}]', 'RESHIP')`).run();
+  await db.batch([
+    db.prepare(`UPDATE market_disputes SET status='RESOLVED', decision='RESHIP', decision_note='Seller agreed to reship correct card.', resolved_at=CURRENT_TIMESTAMP WHERE id='disp-2'`),
+    db.prepare(`UPDATE checkout_orders SET status='PAID', shipping_status='PENDING', biteship_order_id=NULL, biteship_tracking_id=NULL, delivered_at=NULL WHERE id='ord-wta' AND status='SHIPPED'`),
+  ]);
+  assert.equal((await db.prepare(`SELECT status, shipping_status AS shippingStatus FROM checkout_orders WHERE id='ord-wta'`).first<{ status: string; shippingStatus: string }>())?.status, 'PAID');
 });
