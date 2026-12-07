@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { db, errorResponse, guard, HttpError } from '@/lib/server/store';
 import { isCurrentUserAdmin } from '@/lib/server/admin-auth';
-import { getXenithMode, simulateXenithSandboxPayin, XenithApiError } from '@/lib/server/xenith';
+import { getXenithMode, getXenithPayinDetail, simulateXenithSandboxPayin, XenithApiError } from '@/lib/server/xenith';
 import { fulfillCheckoutOrder } from '@/lib/server/checkout-orders';
 
 type RawOrderRow = {
@@ -186,6 +186,25 @@ export async function POST(request: Request) {
         throw new HttpError(err.status >= 400 && err.status < 500 ? 400 : 502, err.message);
       }
       throw err;
+    }
+
+    const detail = await getXenithPayinDetail(payinId).catch(() => null);
+    const liveStatus = String(detail?.status ?? simulated.transactionStatus ?? simulated.status ?? '')
+      .trim()
+      .toUpperCase();
+    if (!['SUCCESS', 'SUCCEEDED', 'PAID', 'COMPLETED'].includes(liveStatus)) {
+      if (liveStatus === 'EXPIRED' || liveStatus === 'FAILED') {
+        await database
+          .prepare(
+            "UPDATE checkout_orders SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE payment_id = ? AND status = 'PENDING_PAYMENT'",
+          )
+          .bind(liveStatus, payinId)
+          .run();
+      }
+      throw new HttpError(
+        409,
+        `Pay-in status on Xenithpay is ${liveStatus || 'UNKNOWN'} and was not fulfilled.`,
+      );
     }
 
     const order = await database
