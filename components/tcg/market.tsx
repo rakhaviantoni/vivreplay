@@ -1805,6 +1805,7 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
                 </button>
               </div>
               <div className="market-feed-filters">
+                {/* Global region filter hidden while focusing on IDR market
                 {Boolean(visitorCountry&&visitorCountry!=='ID')&&(
                   <label className="market-feed-filter-control">
                     <Picker
@@ -1820,6 +1821,7 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
                     />
                   </label>
                 )}
+                */}
                 {includeTcg&&(includeOnePiece||includePokemon)&&(
                   <label className="market-feed-filter-control">
                     <Picker
@@ -2710,6 +2712,7 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
                     </div>
                   </div>
                 )}
+                {/* Global / USD trade scope hidden while focusing on IDR market
                 <div className="market-global-scope-box">
                   <div className="market-global-scope-row">
                     <label>
@@ -2766,6 +2769,7 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
                     </div>
                   )}
                 </div>
+                */}
                 <div className="form-row market-review-listing-inputs">
                   {!(listingType==='WTA'&&bundleCards.length>1&&auctionBundleMode!=='lot')&&(
                   <label className="market-review-price-label">

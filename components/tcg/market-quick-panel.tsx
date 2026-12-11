@@ -193,9 +193,9 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
   const [creditAutoRenew,setCreditAutoRenew]=useState(false);
   const [creditLedger,setCreditLedger]=useState<Array<{id:string;delta?:number;amount?:number;currency?:'IDR'|'USD';description:string;createdAt:string}>>([]);
   const [creditsLoading,setCreditsLoading]=useState(true);
-  const [walletCurrency,setWalletCurrency]=useState<'IDR'|'USD'>(()=>String(profile.region??'ID').toUpperCase()==='ID'?'IDR':'USD');
+  const [walletCurrency,setWalletCurrency]=useState<'IDR'|'USD'>('IDR');
   const [polarTopupLoading,setPolarTopupLoading]=useState<number|null>(null);
-  const [proPayCurrency,setProPayCurrency]=useState<'IDR'|'USD'>(()=>String(profile.region??'ID').toUpperCase()==='ID'?'IDR':'USD');
+  const [proPayCurrency,setProPayCurrency]=useState<'IDR'|'USD'>('IDR');
   const [polarProLoading,setPolarProLoading]=useState(false);
   const [creditTopupAmount,setCreditTopupAmount]=useState<number|null>(null);
   const [customTopupInput,setCustomTopupInput]=useState('');
@@ -452,10 +452,12 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
         {!confirmingPro&&(!pendingProOrder?.paymentCreated||proPaymentDismissed)&&<>
           <div className="market-pro-controls-row">
             <div className="market-pro-billing-toggle" role="group" aria-label={t('Membership period','Masa keanggotaan')} hidden={isPro||Boolean(pendingProOrder)}><button type="button" aria-pressed={proBillingPeriod==='monthly'} onClick={()=>setProBillingPeriod('monthly')}>{t('Monthly','Bulanan')}</button><button type="button" aria-pressed={proBillingPeriod==='yearly'} onClick={()=>setProBillingPeriod('yearly')}>{t('Annual','Tahunan')}</button></div>
+            {/* USD Pro currency switch hidden while focusing on IDR market
             <div className="market-pro-currency-switch" role="group" aria-label={t('Payment currency','Mata uang pembayaran')}>
               <button type="button" className={proPayCurrency==='IDR'?'is-active':''} aria-pressed={proPayCurrency==='IDR'} onClick={()=>setProPayCurrency('IDR')}>IDR</button>
               <button type="button" className={proPayCurrency==='USD'?'is-active':''} aria-pressed={proPayCurrency==='USD'} onClick={()=>setProPayCurrency('USD')}>USD</button>
             </div>
+            */}
           </div>
           {proPayCurrency==='USD'?(
             <>
@@ -557,7 +559,9 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
     {tab==='credits'&&<section className="market-credits-quick">
       <div className="market-payout-balance market-credits-dual-balance" aria-live="polite">
         <div><small>{t('IDR Credits','Kredit IDR')}</small><strong>{creditsLoading?'-':new Intl.NumberFormat(locale==='ID'?'id-ID':'en-US',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(creditBalance)}</strong></div>
+        {/* USD Credits balance hidden while focusing on IDR market
         <div><small>{t('USD Credits (Global)','Kredit USD (Global)')}</small><strong>{creditsLoading?'-':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(creditBalanceUsd/100)}</strong></div>
+        */}
         <span>{t('Use for Market Pro, Boosts & Checkout','Untuk Market Pro, Boost & Checkout')}</span>
       </div>
       {creditPaymentView?<div className="market-pro-payment-view" aria-label={t('Payment details','Detail pembayaran')}>
@@ -597,10 +601,12 @@ function ProfileQuickEdit({profile,locale,onSaved,initialTab='account',initialEd
       </div>:<div className="market-credits-topup-block">
         <div className="market-credits-topup-head">
           <strong>{t('Top up Credits','Isi ulang Kredit')}</strong>
+          {/* USD top-up switch hidden while focusing on IDR market
           <div className="market-category-switch" role="group" aria-label={t('Top-up currency','Mata uang isi ulang')}>
             <button type="button" className={walletCurrency==='IDR'?'is-active':''} aria-pressed={walletCurrency==='IDR'} onClick={()=>setWalletCurrency('IDR')}>IDR</button>
             <button type="button" className={walletCurrency==='USD'?'is-active':''} aria-pressed={walletCurrency==='USD'} onClick={()=>setWalletCurrency('USD')}>USD</button>
           </div>
+          */}
         </div>
         {walletCurrency==='IDR'?(
           <>
