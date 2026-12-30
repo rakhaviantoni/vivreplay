@@ -601,7 +601,7 @@ html[data-theme='dark'] .market-product-details-art{background:#0e2029}
   font-size: 13px!important;
   font-weight: 750!important;
   cursor: pointer!important;
-  transition: all .16s ease!important;
+  transition: transform .16s cubic-bezier(0.23, 1, 0.32, 1), background-color .16s ease, border-color .16s ease, color .16s ease!important;
   user-select: none!important;
   white-space: nowrap!important;
 }
@@ -681,7 +681,7 @@ html[data-theme='dark'] .market-product-details-art{background:#0e2029}
   font-size: 12px!important;
   font-weight: 750!important;
   cursor: pointer!important;
-  transition: all .15s ease!important;
+  transition: transform .15s cubic-bezier(0.23, 1, 0.32, 1), background-color .15s ease, border-color .15s ease, color .15s ease!important;
   white-space: nowrap!important;
 }
 .market-trade-chip small{font-variant-numeric:tabular-nums}
@@ -756,7 +756,7 @@ html[data-theme='dark'] .market-product-details-art{background:#0e2029}
   background: transparent!important;
   color: var(--muted)!important;
   cursor: pointer!important;
-  transition: all .15s ease!important;
+  transition: background-color .15s ease, color .15s ease!important;
 }
 .market-view-toggle button:hover{
   color: var(--ink)!important;
@@ -781,7 +781,7 @@ html[data-theme='dark'] .market-product-details-art{background:#0e2029}
   font-size: 12px!important;
   font-weight: 750!important;
   cursor: pointer!important;
-  transition: all .15s ease!important;
+  transition: transform .15s cubic-bezier(0.23, 1, 0.32, 1), background-color .15s ease, border-color .15s ease, color .15s ease!important;
 }
 .market-scope-switch-btn:hover{
   background: var(--accent)!important;

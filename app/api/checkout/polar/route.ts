@@ -100,7 +100,7 @@ export async function POST(request:Request){
           currency:'USD',
           kind:'PRO_PURCHASE',
           referenceId:orderId,
-          description:`Market Pro (${billingPeriod}) — $${(amountCents/100).toFixed(2)}`,
+          description:`Market Pro (${billingPeriod}): $${(amountCents/100).toFixed(2)}`,
         });
         if(!spend.ok)throw new HttpError(402,'Insufficient USD Credits balance.');
         await database.prepare(`INSERT INTO checkout_orders (id,kind,buyer_id,items,details,subtotal,shipping_fee,amount,currency,status,paid_at,fulfilled_at)
@@ -179,7 +179,7 @@ export async function POST(request:Request){
         currency:'USD',
         kind:'BOOST_PURCHASE',
         referenceId:orderId,
-        description:`Spotlight Boost (${plan.labelEn}) — $${(amountCents/100).toFixed(2)}`,
+        description:`Spotlight Boost (${plan.labelEn}): $${(amountCents/100).toFixed(2)}`,
       });
       if(!spend.ok)throw new HttpError(402,'Insufficient USD Credits balance.');
       await database.prepare(`INSERT INTO checkout_orders (id,kind,buyer_id,seller_id,listing_id,items,details,subtotal,shipping_fee,amount,currency,status,paid_at,fulfilled_at)

@@ -3,15 +3,15 @@ name: brand-canvas-renderer
 description: Visual standards, canvas safe zones, real OPTCG/Pokemon card artwork rules, and self-improving visual revision log for VivrePlay Admin Social Studio.
 ---
 
-# Brand Canvas Renderer — Visual & Layout Standards
+# Brand Canvas Renderer - Visual & Layout Standards
 
 Every graphic rendered by `lib/social-brand-canvas.ts` and displayed in `components/admin/admin-social-studio.tsx` must adhere strictly to these visual standards.
 
 ## Canvas Formats & Dimensions
-- **Square (`square`)**: `1080x1080` — Instagram Feed, Threads, Facebook
-- **Story (`story`)**: `1080x1920` — Instagram Story, TikTok, WhatsApp Status
-- **Banner (`banner`)**: `1500x500` — X / Twitter Header, Web Hero
-- **Link Card (`og`)**: `1200x630` — OpenGraph / X / WhatsApp link previews
+- **Square (`square`)**: `1080x1080` - Instagram Feed, Threads, Facebook
+- **Story (`story`)**: `1080x1920` - Instagram Story, TikTok, WhatsApp Status
+- **Banner (`banner`)**: `1500x500` - X / Twitter Header, Web Hero
+- **Link Card (`og`)**: `1200x630` - OpenGraph / X / WhatsApp link previews
 - **Community Assets**:
   - `community-hub`, `group-op`, `group-pkmn`, `group-pulls`, `group-arena`: `1080x1080`
   - `wa-profile-banner`: `1500x500` (clean wide framing without stretched logos)
@@ -38,7 +38,7 @@ Whenever a visual tweak, spacing adjustment, or asset layout fix is requested:
 3. **Append a dated, actionable rule** under `## Learned Visual Rules` below.
 
 ## Learned Visual Rules
-- **2026-11-25 — Real OPTCG & Pokemon Cards with Preload Verification**: Always verify every catalog image with `naturalWidth > 0` before rendering the canvas fan so the center card never renders blank.
-- **2026-11-25 — Format-Specific Card & Pill Spacing**: Give the `ONE PIECE & POKEMON TCG` eyebrow badge clear separation from the headline, keep feature pills anchored directly below the subheadline without empty vertical gaps on `square` and `banner`, and tighten top/bottom card margins on `story`.
-- **2026-11-25 — Direct Game Logos Without Redundant Text**: For community group icons (`group-op`, `group-pkmn`), render the game mark cleanly without repeating text inside the icon, and keep group icon-to-label spacing tight.
-- **2026-11-25 — Toggle Switches Over Dual Buttons**: Use compact segmented toggle switches (`.admin-social-switch`) for binary theme (`Dark`/`Light`) and locale (`EN`/`ID`) controls in Admin Studio.
+- **2026-11-25 - Real OPTCG & Pokemon Cards with Preload Verification**: Always verify every catalog image with `naturalWidth > 0` before rendering the canvas fan so the center card never renders blank.
+- **2026-11-25 - Format-Specific Card & Pill Spacing**: Give the `ONE PIECE & POKEMON TCG` eyebrow badge clear separation from the headline, keep feature pills anchored directly below the subheadline without empty vertical gaps on `square` and `banner`, and tighten top/bottom card margins on `story`.
+- **2026-11-25 - Direct Game Logos Without Redundant Text**: For community group icons (`group-op`, `group-pkmn`), render the game mark cleanly without repeating text inside the icon, and keep group icon-to-label spacing tight.
+- **2026-11-25 - Toggle Switches Over Dual Buttons**: Use compact segmented toggle switches (`.admin-social-switch`) for binary theme (`Dark`/`Light`) and locale (`EN`/`ID`) controls in Admin Studio.

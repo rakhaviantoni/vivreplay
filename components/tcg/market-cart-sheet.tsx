@@ -5,6 +5,7 @@ import {useLocalizedRouter as useRouter} from '@/lib/use-localized-router';
 import {ArrowRightIcon as ArrowRight,MinusIcon as Minus,PlusIcon as Plus,ShoppingCartIcon as Cart,TrashIcon as Trash} from '@phosphor-icons/react';
 import {formatMoney} from '@/packages/domain';
 import type {Card} from '@/packages/card-data/catalog';
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {Sheet,SheetContent,SheetHeader,SheetTitle} from '@/components/ui/sheet';
 import {CardArt} from '@/components/tcg/card-art';
 
@@ -86,7 +87,8 @@ export function MarketCartSheet({locale='EN'}:{locale:'EN'|'ID'}){
     const next={lines};
     setCart(next);window.localStorage.setItem(CART_KEY,JSON.stringify(next));window.dispatchEvent(new Event('vivreplay:market-cart-updated'));
   };
-  const clearCart=()=>{if(!window.confirm(isId?'Kosongkan semua isi keranjang?':'Remove all items from your cart?'))return;window.localStorage.removeItem(CART_KEY);setCart(emptyCart);setListings([]);setUnavailableIds([]);window.dispatchEvent(new Event('vivreplay:market-cart-updated'))};
+  const [clearConfirmOpen,setClearConfirmOpen]=useState(false);
+  const clearCart=()=>{window.localStorage.removeItem(CART_KEY);setCart(emptyCart);setListings([]);setUnavailableIds([]);window.dispatchEvent(new Event('vivreplay:market-cart-updated'));setClearConfirmOpen(false)};
   const selectedLines=cart.lines.filter(line=>{const listing=listings.find(item=>item.id===line.listingId);return selectedSellerGroupId?listing?.sellerGroupId===selectedSellerGroupId:cart.lines.length===1});
   const continueToCheckout=()=>{if(!selectedSellerGroupId||selectedSellerGroupId.startsWith('unavailable:')||!selectedLines.length)return;changeOpen(false);const ids=selectedLines.map(line=>line.listingId);try{window.sessionStorage.setItem('vivreplay-market-checkout-listings-v1',JSON.stringify(ids));router.push('/checkout/market?cart=1')}catch{router.push(`/checkout/market?cart=1&listings=${encodeURIComponent(ids.join(','))}`)}};
   const selectedUnavailableIds=unavailableIds.filter(id=>selectedLines.some(line=>line.listingId===id));
@@ -95,7 +97,7 @@ export function MarketCartSheet({locale='EN'}:{locale:'EN'|'ID'}){
   const mixedCurrencies=new Set(selectedListings.map(listing=>listing.currency)).size>1;
   const disabled=!selectedLines.length||loading||Boolean(error)||selectedUnavailableIds.length>0||unavailableSelection||mixedCurrencies;
 
-  return <Sheet open={open} onOpenChange={changeOpen}>
+  return <><Sheet open={open} onOpenChange={changeOpen}>
     <button type="button" className="market-store-link market-cart-link" aria-label={isId?`Keranjang, ${cardCount} kartu`:`Cart, ${cardCount} ${cardCount===1?'card':'cards'}`} aria-expanded={open} onClick={()=>changeOpen(true)}><Cart size={17}/><span>{isId?'Keranjang':'Cart'}</span>{cardCount>0&&<b>{cardCount}</b>}</button>
     <SheetContent side="right" showCloseButton className="market-cart-sheet-content" style={{position:'fixed',inset:'0 0 0 auto',width:'min(440px, 100vw)',height:'100dvh',maxWidth:'none',maxHeight:'100dvh',boxSizing:'border-box',padding:0,gap:0,borderRadius:'16px 0 0 16px',overflow:'hidden'}}>
       <SheetHeader className="market-cart-sheet-header"><SheetTitle>{isId?'Keranjang':'Your cart'}</SheetTitle></SheetHeader>
@@ -121,7 +123,7 @@ export function MarketCartSheet({locale='EN'}:{locale:'EN'|'ID'}){
                 </div>}
                 <header className="market-cart-sheet-listing-header"><div><strong>{listing?.title??line.listingTitle??(isId?'Listing tidak tersedia':'Listing unavailable')}</strong></div><button type="button" className="market-cart-sheet-remove" onClick={()=>removeListing(line.listingId)} aria-label={isId?'Hapus listing dari keranjang':'Remove listing from cart'}><Trash size={16}/></button></header>
               </div>
-              {listing?selectedItems.map(item=>{const itemCard:Card={id:item.printingId,code:item.code,name:item.name,color:'Red',type:'Character',cost:0,power:0,rarity:'',art:0,effect:'',imageUrl:item.imageUrl??undefined,imageSource:'external',setCode:item.setCode??undefined,language:item.language??'EN',printingCode:item.printingCode??item.code,assetPath:item.assetPath??undefined};return <div className="market-cart-sheet-item" key={item.printingId}><div className="market-cart-sheet-item-thumb">{!item.unavailable&&item.photoUrls?.[0]?<img src={item.photoUrls[0]} alt={item.name} loading="lazy"/>:<CardArt card={itemCard}/>}</div><div className="market-cart-sheet-item-copy"><strong>{item.name}</strong><small>{item.code}{item.condition?` | ${item.condition==='SEALED'?(isId?'Segel pabrik':'Factory sealed'):item.condition}`:''}</small><span className="market-cart-sheet-quantity"><button type="button" aria-label={isId?'Kurangi jumlah':'Decrease quantity'} disabled={item.unavailable||item.quantity<=0} onClick={()=>updateQuantity(line.listingId,item.printingId,item.quantity-1)}><Minus size={14}/></button><b>{item.quantity}</b><button type="button" aria-label={isId?'Tambah jumlah':'Increase quantity'} disabled={item.unavailable||item.quantity>=item.availableQuantity||item.quantity>=99} onClick={()=>updateQuantity(line.listingId,item.printingId,item.quantity+1)}><Plus size={14}/></button><small>{isId?`dari ${item.availableQuantity}`:`of ${item.availableQuantity} available`}</small></span></div><b className="market-cart-sheet-item-price">{item.unavailable?'—':formatMoney(item.unitAmount*item.quantity,listing.currency)}</b></div>}):<p className="market-cart-sheet-unavailable">{isId?'Listing ini perlu dihapus sebelum checkout.':'Remove this listing before checkout.'}</p>}
+              {listing?selectedItems.map(item=>{const itemCard:Card={id:item.printingId,code:item.code,name:item.name,color:'Red',type:'Character',cost:0,power:0,rarity:'',art:0,effect:'',imageUrl:item.imageUrl??undefined,imageSource:'external',setCode:item.setCode??undefined,language:item.language??'EN',printingCode:item.printingCode??item.code,assetPath:item.assetPath??undefined};return <div className="market-cart-sheet-item" key={item.printingId}><div className="market-cart-sheet-item-thumb">{!item.unavailable&&item.photoUrls?.[0]?<img src={item.photoUrls[0]} alt={item.name} loading="lazy"/>:<CardArt card={itemCard}/>}</div><div className="market-cart-sheet-item-copy"><strong>{item.name}</strong><small>{item.code}{item.condition?` | ${item.condition==='SEALED'?(isId?'Segel pabrik':'Factory sealed'):item.condition}`:''}</small><span className="market-cart-sheet-quantity"><button type="button" aria-label={isId?'Kurangi jumlah':'Decrease quantity'} disabled={item.unavailable||item.quantity<=0} onClick={()=>updateQuantity(line.listingId,item.printingId,item.quantity-1)}><Minus size={14}/></button><b>{item.quantity}</b><button type="button" aria-label={isId?'Tambah jumlah':'Increase quantity'} disabled={item.unavailable||item.quantity>=item.availableQuantity||item.quantity>=99} onClick={()=>updateQuantity(line.listingId,item.printingId,item.quantity+1)}><Plus size={14}/></button><small>{isId?`dari ${item.availableQuantity}`:`of ${item.availableQuantity} available`}</small></span></div><b className="market-cart-sheet-item-price">{item.unavailable?'-':formatMoney(item.unitAmount*item.quantity,listing.currency)}</b></div>}):<p className="market-cart-sheet-unavailable">{isId?'Listing ini perlu dihapus sebelum checkout.':'Remove this listing before checkout.'}</p>}
             </article>
           })}
           </section>)}
@@ -129,10 +131,18 @@ export function MarketCartSheet({locale='EN'}:{locale:'EN'|'ID'}){
       </div>
       {cart.lines.length>0&&<footer className="market-cart-sheet-footer">
         {sellerGroups.length>1&&<label className="market-cart-sheet-seller-select"><span>{isId?'Checkout dari':'Check out with'}</span><select value={selectedSellerGroupId} onChange={event=>setSelectedSellerGroupId(event.target.value)}>{sellerGroups.filter(group=>!group.id.startsWith('unavailable:')).map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</select></label>}
-        {cart.lines.length>0&&<div className="market-cart-sheet-subtotal"><span>{isId?'Subtotal kartu':'Cards subtotal'}</span><strong>{selectedListings.length?formatMoney(subtotal,selectedListings[0].currency):'—'}</strong></div>}
+        {cart.lines.length>0&&<div className="market-cart-sheet-subtotal"><span>{isId?'Subtotal kartu':'Cards subtotal'}</span><strong>{selectedListings.length?formatMoney(subtotal,selectedListings[0].currency):'-'}</strong></div>}
         <button type="button" className="button market-cart-sheet-checkout" disabled={disabled||!selectedSellerGroupId||selectedSellerGroupId.startsWith('unavailable:')} onClick={continueToCheckout}>{isId?'Lanjutkan checkout':'Continue to checkout'}<ArrowRight size={17}/></button>
-        <button type="button" className="market-cart-sheet-clear" onClick={clearCart}>{isId?'Kosongkan keranjang':'Clear cart'}</button>
+        <button type="button" className="market-cart-sheet-clear" onClick={()=>setClearConfirmOpen(true)}>{isId?'Kosongkan keranjang':'Clear cart'}</button>
       </footer>}
     </SheetContent>
-  </Sheet>;
+  </Sheet>
+  <ConfirmDialog
+    open={clearConfirmOpen}
+    onOpenChange={setClearConfirmOpen}
+    title={isId?'Kosongkan semua isi keranjang?':'Remove all items from your cart?'}
+    confirmLabel={isId?'Kosongkan':'Clear cart'}
+    cancelLabel={isId?'Batal':'Cancel'}
+    onConfirm={clearCart}
+  /></>;
 }

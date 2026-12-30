@@ -184,7 +184,7 @@ export function VaultHeader({
               <span style={{ letterSpacing: '0.15em', color: 'var(--vault-ink-muted)' }}>Rp ••••••••</span>
             ) : (
               <>
-                <span>{gameSlug==='all'?'—':gameSlug==='pokemon'?formatCompactMoney(stats.totalAcquisitionCost,'IDR'):isPricingLoading ? '…' : stats.marketPricedCount ? formatCompactMoney(stats.estimatedValue, 'IDR') : '-'}</span>
+                <span>{gameSlug==='all'?'-':gameSlug==='pokemon'?formatCompactMoney(stats.totalAcquisitionCost,'IDR'):isPricingLoading ? '…' : stats.marketPricedCount ? formatCompactMoney(stats.estimatedValue, 'IDR') : '-'}</span>
                 {gameSlug!=='pokemon'&&stats.marketPricedCount > 0 && <span className="vault-confidence-badge">
                   {stats.marketPricedCount} {t('priced cards','kartu dengan harga')}
                 </span>}

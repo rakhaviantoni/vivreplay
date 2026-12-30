@@ -3,7 +3,7 @@ name: social-story-flow
 description: Collector-first bilingual (EN/ID) social campaign scripting and Admin Studio mapping pipeline for VivrePlay (One Piece TCG & Pokemon TCG). Always run this before generating brand canvas graphics or Admin Studio launch kits.
 ---
 
-# Social Story Flow — Collector-First Copy & Campaign Mapping
+# Social Story Flow - Collector-First Copy & Campaign Mapping
 
 VivrePlay follows a strict **Collector-First** social pipeline. Every graphic and scheduled post in Admin Social Studio starts from verified collector pain points, clean bilingual copy (`EN` and `ID`), and accurate platform features.
 

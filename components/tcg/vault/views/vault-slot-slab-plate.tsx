@@ -413,7 +413,7 @@ export function VaultSlotSlabPlate({item}:{item:EnrichedCollectionItem}){
           </>}
         </div>
         <div className="vault-slot-egs-grade">
-          <strong>{grade.score||item.grade||'—'}</strong>
+          <strong>{grade.score||item.grade||'-'}</strong>
           <span>{grade.label||'GRADE'}</span>
         </div>
         <b className="vault-slot-egs-clear-mark"><span className="vault-slot-egs-clear-logo">EGS</span></b>
@@ -428,7 +428,7 @@ export function VaultSlotSlabPlate({item}:{item:EnrichedCollectionItem}){
           </>}
         </div>
         <div className="vault-slot-egs-grade">
-          <strong>{grade.score||item.grade||'—'}</strong>
+          <strong>{grade.score||item.grade||'-'}</strong>
           <span className={egsPristine?'vault-slot-egs-pristine':''}>{egsPristine?'PRISTINE':grade.label||'GRADE'}</span>
         </div>
       </>}

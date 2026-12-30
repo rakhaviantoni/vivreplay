@@ -75,7 +75,7 @@ function localCoachFallback(input:{leader:CardSnapshot|null;deckSize:number;deck
 - **Warna kartu:** ${colours.join(', ')||'belum ada'}
 - **Rata-rata cost:** ${summary.averageCost?summary.averageCost.toFixed(1):'-'}
 - **Komposisi:** ${Object.entries(summary.byType).map(([type,count])=>`${type} ${count}`).join(', ')||'belum ada kartu'}
-- **Counter:** +2000 (${summary.counter2000}), +1000 (${summary.counter1000}), tanpa counter (${summary.noCounter}) · **Blocker:** ${summary.blockers} · **Trigger:** ${summary.triggers}
+- **Counter:** +2000 (${summary.counter2000}), +1000 (${summary.counter1000}), tanpa counter (${summary.noCounter}), **Blocker:** ${summary.blockers}, **Trigger:** ${summary.triggers}
 
 Model Coach sedang tidak tersedia sementara, tetapi analisis deck Anda terbaca. Pilih Leader bila belum ada, jaga rasio +2000 counter dan kurva cost, lalu coba lagi untuk saran kartu spesifik.`;
   return `## Current deck snapshot
@@ -85,7 +85,7 @@ Model Coach sedang tidak tersedia sementara, tetapi analisis deck Anda terbaca. 
 - **Card colours:** ${colours.join(', ')||'none yet'}
 - **Average cost:** ${summary.averageCost?summary.averageCost.toFixed(1):'-'}
 - **Mix:** ${Object.entries(summary.byType).map(([type,count])=>`${type} ${count}`).join(', ')||'no cards yet'}
-- **Counters:** +2000 (${summary.counter2000}), +1000 (${summary.counter1000}), no counter (${summary.noCounter}) · **Blockers:** ${summary.blockers} · **Triggers:** ${summary.triggers}
+- **Counters:** +2000 (${summary.counter2000}), +1000 (${summary.counter1000}), no counter (${summary.noCounter}), **Blockers:** ${summary.blockers}, **Triggers:** ${summary.triggers}
 
 The Coach provider is temporarily unavailable, but your deck breakdown was computed. Select a Leader if needed, balance +2000 counters and your cost curve, then try again for card-specific advice.`;
 }

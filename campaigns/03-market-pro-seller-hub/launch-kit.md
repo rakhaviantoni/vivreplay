@@ -1,4 +1,4 @@
-# Launch Kit: Market Pro — 0.75% Fee for Active Sellers
+# Launch Kit: Market Pro - 0.75% Fee for Active Sellers
 
 - **Slug**: `03-market-pro-seller-hub`
 - **Pillar**: `Market Pro`

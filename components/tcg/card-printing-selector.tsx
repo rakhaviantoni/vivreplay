@@ -1,5 +1,6 @@
 'use client';
 
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {useRouteLocale} from '@/components/locale-provider';
 import {useEffect, useState, type ReactNode} from 'react';
 import {toast} from 'sonner';
@@ -39,6 +40,7 @@ export function CardPrintingSelector<T extends CardPrinting>({printings,language
   const [collection,setCollection]=useState<CollectionItem[]>([]);
   const [signedIn,setSignedIn]=useState<boolean|null>(null);
   const [busyPrinting,setBusyPrinting]=useState<string|null>(null);
+  const [confirmRemoveCopy,setConfirmRemoveCopy]=useState<{rowId:string;printingId:string;cardName:string}|null>(null);
   const {data:session}=authClient.useSession();
   useEffect(()=>{
     let active=true;
@@ -68,9 +70,8 @@ export function CardPrintingSelector<T extends CardPrinting>({printings,language
         if(!row)return;
         if(row.quantity>1)await api('/api/collection',{id:row.id,quantity:row.quantity-1},'PATCH');
         else {
-          const confirmed=window.confirm(locale==='ID'?`Hapus salinan terakhir ${card.name} dari koleksi?`:`Remove the last ${card.name} copy from your Vault?`);
-          if(!confirmed)return;
-          await api('/api/collection',{id:row.id},'DELETE');
+          setConfirmRemoveCopy({rowId:row.id,printingId:printing.id,cardName:card.name});
+          return;
         }
       }else return;
       const result=await api<{collection:CollectionItem[]}>('/api/state');setCollection(result.collection??[]);setSignedIn(true);
@@ -84,8 +85,22 @@ export function CardPrintingSelector<T extends CardPrinting>({printings,language
       else toast.error(error instanceof Error?error.message:(locale==='ID'?'Tidak dapat memperbarui koleksi.':'Could not update your Vault.'));
     }finally{setBusyPrinting(null)}
   };
+  const confirmDeleteLastCopy=async()=>{
+    if(!confirmRemoveCopy)return;
+    const target=confirmRemoveCopy;
+    setBusyPrinting(target.printingId);
+    try{
+      await api('/api/collection',{id:target.rowId},'DELETE');
+      const result=await api<{collection:CollectionItem[]}>('/api/state');setCollection(result.collection??[]);setSignedIn(true);
+      toast.success(locale==='ID'?`Menghapus 1 salinan ${target.cardName} dari koleksi`:`Removed 1 copy of ${target.cardName} from your Vault`,{action:{label:locale==='ID'?'Lihat koleksi':'View Vault',onClick:()=>window.location.assign(locale==='ID'?'/id/vault':'/vault')}});
+      setConfirmRemoveCopy(null);
+    }catch(error){
+      if(error instanceof Error&&/sign in|401/i.test(error.message)){setSignedIn(false);window.dispatchEvent(new CustomEvent('vivreplay:open-auth',{detail:'sign-in'}));}
+      else toast.error(error instanceof Error?error.message:(locale==='ID'?'Tidak dapat memperbarui koleksi.':'Could not update your Vault.'));
+    }finally{setBusyPrinting(null)}
+  };
   const id=locale==='ID';
   const languages=[...new Set(printings.map(item=>item.language))].sort((a,b)=>a.localeCompare(b));
   const visible=uniquePrintings(orderPrintings(printings.filter(item=>item.language===language&&item.card_image_url)));
-  return <section className="viewer-printings"><div className="printing-title"><h3>{id?'Versi Cetak':'Printings'}</h3><div aria-label={id?'Bahasa':'Language'}>{languages.map(item=><button type="button" key={item} aria-pressed={language===item} className={language===item?'active':''} onClick={()=>onLanguageChange(item)}><span>{item==='JP'?'日本語':item==='ID'?'Bahasa Indonesia':'English'}</span></button>)}</div></div><div className="printing-strip">{visible.map(item=>{const label=printingLabel(item.variant,item.set_code,item.printing_code);return <div className="printing-option" key={item.id}><button type="button" className={`printing-choice ${item.id===selectedId?'selected':''}`} aria-pressed={item.id===selectedId} onClick={()=>onSelect(item.id)}>{renderCard(item)}<span>{id&&label==='Standard'?'Standar':label}</span></button>{vaultCard&&<PrintingVaultControl printing={item} card={vaultCard} collection={collection} signedIn={session?true:signedIn} busy={busyPrinting===item.id} locale={locale} onChange={changePrinting}/>}</div>})}</div></section>;
+  return <><section className="viewer-printings"><div className="printing-title"><h3>{id?'Versi Cetak':'Printings'}</h3><div aria-label={id?'Bahasa':'Language'}>{languages.map(item=><button type="button" key={item} aria-pressed={language===item} className={language===item?'active':''} onClick={()=>onLanguageChange(item)}><span>{item==='JP'?'日本語':item==='ID'?'Bahasa Indonesia':'English'}</span></button>)}</div></div><div className="printing-strip">{visible.map(item=>{const label=printingLabel(item.variant,item.set_code,item.printing_code);return <div className="printing-option" key={item.id}><button type="button" className={`printing-choice ${item.id===selectedId?'selected':''}`} aria-pressed={item.id===selectedId} onClick={()=>onSelect(item.id)}>{renderCard(item)}<span>{id&&label==='Standard'?'Standar':label}</span></button>{vaultCard&&<PrintingVaultControl printing={item} card={vaultCard} collection={collection} signedIn={session?true:signedIn} busy={busyPrinting===item.id} locale={locale} onChange={changePrinting}/>}</div>})}</div></section><ConfirmDialog open={Boolean(confirmRemoveCopy)} onOpenChange={open=>{if(!open&&!busyPrinting)setConfirmRemoveCopy(null)}} title={confirmRemoveCopy?(locale==='ID'?`Hapus salinan terakhir ${confirmRemoveCopy.cardName} dari koleksi?`:`Remove the last ${confirmRemoveCopy.cardName} copy from your Vault?`):''} confirmLabel={locale==='ID'?'Hapus':'Remove'} cancelLabel={locale==='ID'?'Batal':'Cancel'} busy={Boolean(busyPrinting)} onConfirm={()=>void confirmDeleteLastCopy()}/></>;
 }

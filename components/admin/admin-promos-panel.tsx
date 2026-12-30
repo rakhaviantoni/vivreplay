@@ -437,19 +437,19 @@ export function AdminPromosPanel() {
           >
             <div style={{ display: 'grid', gap: '3px' }}>
               <strong>
-                <code>{p.code}</code> · {p.title}{' '}
-                <small style={{ opacity: 0.75 }}>({p.kind}{p.auto_apply ? ' · Auto' : ''})</small>
+                <code>{p.code}</code> {p.title}{' '}
+                <small style={{ opacity: 0.75 }}>({p.kind}{p.auto_apply ? ', Auto' : ''})</small>
               </strong>
               <small>
-                Min {idr(p.min_amount)} ·{' '}
+                Min {idr(p.min_amount)},{' '}
                 {p.reward_type === 'PRO_DAYS'
                   ? `+${p.reward_days ?? 0} days Market Pro (Rp 0 cost)`
                   : `Bonus ${p.bonus_percent}% (cap ${idr(p.max_bonus)})`}
-                {p.partnerUsername ? ` · Partner @${p.partnerUsername} (+${idr(p.partner_bounty)})` : ''}
+                {p.partnerUsername ? `, Partner @${p.partnerUsername} (+${idr(p.partner_bounty)})` : ''}
               </small>
               <small style={{ opacity: 0.8 }}>
                 Uses: {p.total_uses}
-                {p.max_total_uses ? ` / ${p.max_total_uses}` : ''} · Bonus paid: {idr(p.totalBonusPaid || 0)} · Commission paid: {idr(p.totalCommissionPaid || 0)}
+                {p.max_total_uses ? ` / ${p.max_total_uses}` : ''}, Bonus paid: {idr(p.totalBonusPaid || 0)}, Commission paid: {idr(p.totalCommissionPaid || 0)}
               </small>
             </div>
             <button
@@ -509,7 +509,7 @@ export function AdminPromosPanel() {
                 const text =
                   dmLocale === 'ID'
                     ? `Halo min, salam kenal! Saya dari VivrePlay (platform marketplace & escrow khusus TCG Indonesia).\n\nSaya lihat ${group} aktif banget jual-belinya. Biar admin nggak repot pegang dana manual atau pusing cek mutasi pas tengah malam, kami mau ajak kerja sama:\n• Kami buatkan kode khusus grup (${code})\n• Member yang transaksi pertama kali pakai kode itu otomatis dapat ${rewardId} + proteksi rekber otomatis & ongkir terintegrasi\n• Admin tetap dapat komisi otomatis ${bounty} per transaksi pertama member tanpa perlu handle dana atau urus sengketa\n\nBoleh coba 1 minggu dulu min buat member yang mau transaksi aman?`
-                    : `Hi! I'm reaching out from VivrePlay (TCG marketplace with automated escrow & integrated shipping).\n\nWe'd love to partner with ${group} so admins don't have to handle manual middleman transfers or disputes:\n• Exclusive group code (${code})\n• Members get ${rewardEn} on their first order with automated escrow\n• Admins automatically earn ${bounty} per qualifying member transaction—no holding funds or checking screenshots\n\nOpen to a quick 1-week test with your group?`;
+                    : `Hi! I'm reaching out from VivrePlay (TCG marketplace with automated escrow & integrated shipping).\n\nWe'd love to partner with ${group} so admins don't have to handle manual middleman transfers or disputes:\n• Exclusive group code (${code})\n• Members get ${rewardEn} on their first order with automated escrow\n• Admins automatically earn ${bounty} per qualifying member transaction, with no holding funds or checking screenshots\n\nOpen to a quick 1-week test with your group?`;
                 await navigator.clipboard?.writeText(text);
                 toast.success('DM template copied');
               }}
@@ -545,7 +545,7 @@ export function AdminPromosPanel() {
                 : `a service fee discount`;
             return dmLocale === 'ID'
               ? `Halo min, salam kenal! Saya dari VivrePlay (platform marketplace & escrow khusus TCG Indonesia).\n\nSaya lihat ${group} aktif banget jual-belinya. Biar admin nggak repot pegang dana manual atau pusing cek mutasi pas tengah malam, kami mau ajak kerja sama:\n• Kami buatkan kode khusus grup (${code})\n• Member yang transaksi pertama kali pakai kode itu otomatis dapat ${rewardId} + proteksi rekber otomatis & ongkir terintegrasi\n• Admin tetap dapat komisi otomatis ${bounty} per transaksi pertama member tanpa perlu handle dana atau urus sengketa\n\nBoleh coba 1 minggu dulu min buat member yang mau transaksi aman?`
-              : `Hi! I'm reaching out from VivrePlay (TCG marketplace with automated escrow & integrated shipping).\n\nWe'd love to partner with ${group} so admins don't have to handle manual middleman transfers or disputes:\n• Exclusive group code (${code})\n• Members get ${rewardEn} on their first order with automated escrow\n• Admins automatically earn ${bounty} per qualifying member transaction—no holding funds or checking screenshots\n\nOpen to a quick 1-week test with your group?`;
+              : `Hi! I'm reaching out from VivrePlay (TCG marketplace with automated escrow & integrated shipping).\n\nWe'd love to partner with ${group} so admins don't have to handle manual middleman transfers or disputes:\n• Exclusive group code (${code})\n• Members get ${rewardEn} on their first order with automated escrow\n• Admins automatically earn ${bounty} per qualifying member transaction, with no holding funds or checking screenshots\n\nOpen to a quick 1-week test with your group?`;
           })()}
         </pre>
       </div>

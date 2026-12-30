@@ -447,7 +447,7 @@ export async function applyTopupPromoOnFulfillment(
       kind: 'PROMO_BONUS',
       referenceId: input.orderId,
       description: promo.partnerName
-        ? `Bonus (${promo.code} · ${promo.partnerName})`
+        ? `Bonus (${promo.code}, ${promo.partnerName})`
         : `Promo bonus (${promo.code})`,
     });
   }

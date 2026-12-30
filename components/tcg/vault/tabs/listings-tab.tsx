@@ -4,6 +4,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import Link from '@/components/ui/localized-link';
 import {GavelIcon as Gavel,PauseIcon as Pause,PlayIcon as Play,ArrowClockwiseIcon as Renew,ArrowSquareOutIcon as Open,XIcon as Close,ArrowCounterClockwiseIcon as Refresh,PlusIcon as Plus,RocketLaunchIcon as Boost,SpinnerGapIcon as Spinner,StorefrontIcon as Store} from '@phosphor-icons/react';
 import {toast} from 'sonner';
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle} from '@/components/ui/dialog';
 import {IdrInput} from '@/components/ui/idr-input';
 import type {AuctionSummary} from '@/lib/market/auction';
@@ -28,6 +29,7 @@ export function ListingsTab({language,timeZone='Asia/Jakarta',gameSlug='one-piec
   const [listings,setListings]=useState<SellerListing[]>([]);
   const [loading,setLoading]=useState(true);
   const [now,setNow]=useState(0);
+  const [confirmCloseTarget,setConfirmCloseTarget]=useState<SellerListing|null>(null);
   const [loadError,setLoadError]=useState('');
   const [busyId,setBusyId]=useState('');
   const [boostTarget,setBoostTarget]=useState<SellerListing|null>(null);
@@ -143,10 +145,19 @@ export function ListingsTab({language,timeZone='Asia/Jakarta',gameSlug='one-piec
           {listing.status==='ACTIVE'&&!expired&&<button type="button" disabled={Boolean(busyId)||Boolean(listing.hasActiveBids)} onClick={()=>void act(listing,'pause')} aria-label={busyId===listing.id?(id?'Menjeda listing':'Pausing listing'):(id?'Jeda listing':'Pause listing')} title={listing.hasActiveBids?(id?'Lelang aktif dengan bid tidak dapat dijeda hingga selesai':'Active auction with bids cannot be paused until it finishes'):(id?'Jeda listing':'Pause listing')}>{busyId===listing.id?<Spinner className="is-spinning" size={15}/>:<Pause size={15}/>}<span>{busyId===listing.id?(id?'Menjeda…':'Pausing…'):(id?'Jeda':'Pause')}</span></button>}
           {listing.status==='PAUSED'&&<button type="button" className="is-primary-action" disabled={Boolean(busyId)} onClick={()=>void act(listing,'resume')} aria-label={busyId===listing.id?(id?'Mengaktifkan listing':'Resuming listing'):(id?'Lanjutkan listing':'Resume listing')} title={id?'Aktifkan kembali':'Resume listing'}>{busyId===listing.id?<Spinner className="is-spinning" size={15}/>:<Play size={15}/>}<span>{busyId===listing.id?(id?'Mengaktifkan…':'Resuming…'):(id?'Lanjutkan':'Resume')}</span></button>}
           {expired&&<button type="button" className="is-primary-action" disabled={Boolean(busyId)} onClick={()=>void act(listing,'renew')} aria-label={id?'Perpanjang listing':'Renew listing'} title={id?'Perpanjang listing':'Renew listing'}>{busyId===listing.id?<Spinner className="is-spinning" size={15}/>:<Renew size={15}/>}<span>{busyId===listing.id?(id?'Memperpanjang…':'Renewing…'):(id?'Perpanjang':'Renew')}</span></button>}
-          {listing.status==='ACTIVE'&&!expired&&<button type="button" className="is-danger" disabled={Boolean(busyId)||Boolean(listing.hasActiveBids)} onClick={()=>{if(window.confirm(id?`Tutup listing “${listing.title}”?`:`Close “${listing.title}”?`))void act(listing,'close')}} aria-label={id?'Tutup listing':'Close listing'} title={listing.hasActiveBids?(id?'Lelang aktif dengan bid tidak dapat ditutup hingga selesai':'Active auction with bids cannot be closed until it finishes'):(id?'Tutup listing':'Close listing')}>{busyId===listing.id?<Spinner className="is-spinning" size={15}/>:<Close size={15}/>}<span>{busyId===listing.id?(id?'Menutup…':'Closing…'):(id?'Tutup':'Close')}</span></button>}
+          {listing.status==='ACTIVE'&&!expired&&<button type="button" className="is-danger" disabled={Boolean(busyId)||Boolean(listing.hasActiveBids)} onClick={()=>setConfirmCloseTarget(listing)} aria-label={id?'Tutup listing':'Close listing'} title={listing.hasActiveBids?(id?'Lelang aktif dengan bid tidak dapat ditutup hingga selesai':'Active auction with bids cannot be closed until it finishes'):(id?'Tutup listing':'Close listing')}>{busyId===listing.id?<Spinner className="is-spinning" size={15}/>:<Close size={15}/>}<span>{busyId===listing.id?(id?'Menutup…':'Closing…'):(id?'Tutup':'Close')}</span></button>}
         </div>
       </article>;
     })}</div>}
+    <ConfirmDialog
+      open={Boolean(confirmCloseTarget)}
+      onOpenChange={open=>{if(!open&&!busyId)setConfirmCloseTarget(null);}}
+      title={confirmCloseTarget?(id?`Tutup listing “${confirmCloseTarget.title}”?`:`Close “${confirmCloseTarget.title}”?`):''}
+      confirmLabel={id?'Tutup listing':'Close listing'}
+      cancelLabel={id?'Batal':'Cancel'}
+      busy={Boolean(busyId)}
+      onConfirm={()=>{const target=confirmCloseTarget;setConfirmCloseTarget(null);if(target)void act(target,'close');}}
+    />
     <Dialog open={Boolean(boostTarget)} onOpenChange={open=>{if(!open&&!boostBusy)setBoostTarget(null);}}>
       <DialogContent className="market-boost-dialog">
         <DialogHeader className="market-boost-heading">
@@ -221,7 +232,7 @@ export function ListingsTab({language,timeZone='Asia/Jakarta',gameSlug='one-piec
             <div className="market-boost-pro-upsell">
               <div>
                 <strong>{id?`Hemat hingga ${money(annualSave,'IDR')} dengan Market Pro`:`Save up to ${money(annualSave,'IDR')} on this boost with Market Pro`}</strong>
-                <small>{id?`Bayar ${money(proMonthlyPrice,'IDR')} (hemat ${money(monthlySave,'IDR')} / 50%) di Pro Bulanan atau ${money(proAnnualPrice,'IDR')} (hemat 60%) di Pro Tahunan — plus 2–4 sorotan 3 hari gratis tiap bulan!`:`Pay ${money(proMonthlyPrice,'IDR')} (save ${money(monthlySave,'IDR')} / 50%) on Pro Monthly or ${money(proAnnualPrice,'IDR')} (60% off) on Pro Annual — plus 2–4 free 3-day boosts every month!`}</small>
+                <small>{id?`Bayar ${money(proMonthlyPrice,'IDR')} (hemat ${money(monthlySave,'IDR')} / 50%) di Pro Bulanan atau ${money(proAnnualPrice,'IDR')} (hemat 60%) di Pro Tahunan, plus 2–4 sorotan 3 hari gratis tiap bulan!`:`Pay ${money(proMonthlyPrice,'IDR')} (save ${money(monthlySave,'IDR')} / 50%) on Pro Monthly or ${money(proAnnualPrice,'IDR')} (60% off) on Pro Annual, plus 2–4 free 3-day boosts every month!`}</small>
               </div>
               <button
                 type="button"

@@ -195,7 +195,7 @@ export function ProfileSocialsPanel({
         onError(data?.error || t('Unable to start social connection', 'Gagal memulai koneksi media sosial'));
         return;
       }
-      window.location.href = data.url;
+      window.location.assign(data.url);
     } catch {
       onError(t('Network error while connecting account', 'Terjadi kesalahan jaringan saat menghubungkan akun'));
     } finally {

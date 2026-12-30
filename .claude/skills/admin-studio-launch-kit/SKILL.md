@@ -7,8 +7,8 @@ description: Generate ready-to-post Admin Studio launch kits (launch-kit.md + ad
 
 ## Purpose
 Read `campaigns/<slug>/campaign.json` and output:
-1. `campaigns/<slug>/launch-kit.md` — human-readable creative brief, hook variations, canvas settings, and posting checklist.
-2. `campaigns/<slug>/admin-studio-post.json` — direct import / API payload ready for `AdminSocialStudio` (`POST /api/admin/social-posts`).
+1. `campaigns/<slug>/launch-kit.md` - human-readable creative brief, hook variations, canvas settings, and posting checklist.
+2. `campaigns/<slug>/admin-studio-post.json` - direct import / API payload ready for `AdminSocialStudio` (`POST /api/admin/social-posts`).
 
 ## Required Deliverables in `launch-kit.md`
 1. **3 Hook Variations (EN & ID)**:

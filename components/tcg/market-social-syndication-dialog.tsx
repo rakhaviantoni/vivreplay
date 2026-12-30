@@ -1049,7 +1049,7 @@ export function MarketSocialSyndicationDialog({
                           onClick={() => toggleMediaUrl(item.url)}
                           onDoubleClick={() => setLightboxIndex(mediaIndex)}
                           className={cn(
-                            'group relative aspect-[3/4] overflow-hidden rounded-xl border-2 cursor-pointer transition-all flex items-center justify-center p-1.5',
+                            'group relative aspect-[3/4] overflow-hidden rounded-xl border-2 cursor-pointer transition-[transform,border-color,box-shadow] flex items-center justify-center p-1.5',
                             isSelected
                               ? 'border-primary ring-2 ring-primary/20 shadow-sm bg-muted/40'
                               : 'border-border/60 opacity-70 hover:opacity-100 hover:border-border bg-muted/20'
@@ -1712,7 +1712,7 @@ export function MarketSocialSyndicationDialog({
               <button
                 type="button"
                 onClick={() => setLightboxIndex((prev) => (prev! > 0 ? prev! - 1 : medias.length - 1))}
-                className="absolute left-2 sm:left-4 z-20 size-11 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center transition-all border border-white/20 backdrop-blur-xs shadow-lg"
+                className="absolute left-2 sm:left-4 z-20 size-11 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center transition-[transform,background-color,border-color] border border-white/20 backdrop-blur-xs shadow-lg"
                 aria-label={t('Previous media', 'Media sebelumnya')}
               >
                 <CaretLeft size={24} weight="bold" />
@@ -1724,7 +1724,7 @@ export function MarketSocialSyndicationDialog({
             <img
               src={medias[lightboxIndex].url}
               alt={medias[lightboxIndex].label ?? 'Media preview'}
-              className="max-h-[76vh] max-w-[85vw] object-contain rounded-xl shadow-2xl transition-all select-none"
+              className="max-h-[76vh] max-w-[85vw] object-contain rounded-xl shadow-2xl transition-[transform,opacity] select-none"
             />
 
             {/* Next Image Chevron */}
@@ -1732,7 +1732,7 @@ export function MarketSocialSyndicationDialog({
               <button
                 type="button"
                 onClick={() => setLightboxIndex((prev) => (prev! < medias.length - 1 ? prev! + 1 : 0))}
-                className="absolute right-2 sm:right-4 z-20 size-11 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center transition-all border border-white/20 backdrop-blur-xs shadow-lg"
+                className="absolute right-2 sm:right-4 z-20 size-11 rounded-full bg-black/60 hover:bg-black/90 text-white flex items-center justify-center transition-[transform,background-color,border-color] border border-white/20 backdrop-blur-xs shadow-lg"
                 aria-label={t('Next media', 'Media berikutnya')}
               >
                 <CaretRight size={24} weight="bold" />
@@ -1756,7 +1756,7 @@ export function MarketSocialSyndicationDialog({
                     type="button"
                     onClick={() => setLightboxIndex(idx)}
                     className={cn(
-                      'relative size-12 rounded-lg overflow-hidden border-2 shrink-0 transition-all p-0.5 bg-black/40',
+                      'relative size-12 rounded-lg overflow-hidden border-2 shrink-0 transition-[transform,border-color,opacity] p-0.5 bg-black/40',
                       isCur
                         ? 'border-amber-400 scale-105 ring-2 ring-amber-400/30'
                         : isSel

@@ -2,6 +2,7 @@
 
 import {useRouteLocale} from '@/components/locale-provider';
 import Link from '@/components/ui/localized-link';
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import {Button} from '@/components/ui/button';
 import {SaveListingButton,WishlistButton} from './market-saved';
 import {MarketReputation} from './market-reputation';
@@ -23,6 +24,7 @@ import type {AuctionBidRecord,AuctionSummary,AuctionWatcher} from '@/lib/market/
 import {authClient} from '@/lib/auth-client';
 import {toast} from 'sonner';
 import {getDaysUntilExpiration, isListingExpired} from '@/lib/market/policy';
+
 import {FeedbackLaunchButton} from './feedback-launch';
 import {AddEditItemModal} from './vault/modals/add-edit-item-modal';
 import {PushNotificationPrompt} from './push-notification-settings';
@@ -39,6 +41,9 @@ import {pokemonPublicReference} from '@/lib/pokemon-public-reference';
 import {sealedProductById} from '@/lib/market/sealed-products';
 import {productConditionLabel,productConditionOptions} from '@/lib/market/product-conditions';
 import {generalMarketCategoryLabel,generalMarketConditionLabel,generalMarketConditionOptions} from '@/lib/market/general-products';
+function hasTimestampPassed(value: string) {
+  return Date.parse(value) <= Date.now();
+}
 
 type CourierRate={courier_code:string;courier_service_code:string;courier_name:string;courier_service_name:string;price:number;duration?:string;max_km?:number};
 type ShippingArea={id:string;name:string;province:string;city:string;district:string;subdistrict:string;postalCode:string;latitude?:number;longitude?:number;source:'biteship'|'local'};
@@ -519,6 +524,7 @@ export function MarketListingItems({items,currency,listingType,listingId,listing
   const [language,setLanguage]=useState<'EN'|'ID'>(useRouteLocale());
   const [cartQuantities,setCartQuantities]=useState<Record<string,number>>({});
   const [removingItemIndex,setRemovingItemIndex]=useState<number|null>(null);
+  const [confirmRemoveItem,setConfirmRemoveItem]=useState<{item:MarketListingCard;index:number}|null>(null);
 
   useEffect(()=>{
     const sync=()=>{
@@ -621,8 +627,6 @@ export function MarketListingItems({items,currency,listingType,listingId,listing
 
   const removeListingItem=async(item:MarketListingCard,index:number)=>{
     if(!canManageListing||listingType!=='WTS'||readOnly||previewOnly||items.length<=1||removingItemIndex!==null)return;
-    const confirmed=window.confirm(t(`Remove ${item.card.name} from this listing? It will stay in your Vault.`,`Hapus ${item.card.name} dari listing ini? Kartu tetap ada di Vault Anda.`));
-    if(!confirmed)return;
     setRemovingItemIndex(index);
     try{
       const response=await fetch(`/api/listings/${encodeURIComponent(listingId)}`,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({action:'remove-item',itemIndex:index})});
@@ -631,7 +635,7 @@ export function MarketListingItems({items,currency,listingType,listingId,listing
       toast.success(t('Card removed from listing.','Kartu dihapus dari listing.'));
       router.refresh();
     }catch(error){toast.error(error instanceof Error?error.message:t('This card could not be removed. Refresh and try again.','Kartu tidak dapat dihapus. Muat ulang dan coba lagi.'))}
-    finally{setRemovingItemIndex(null)}
+    finally{setRemovingItemIndex(null);setConfirmRemoveItem(null)}
   };
 
   const totalAvailable=useMemo(()=>items.reduce((sum,item)=>sum+availableFor(item),0),[items,readOnly]);
@@ -798,7 +802,7 @@ export function MarketListingItems({items,currency,listingType,listingId,listing
           </div>
           <div className="market-listing-card-copy">
             <strong>{displayCardName(item.card.name,item.card.code)}</strong>
-            {canManageListing&&listingType==='WTS'&&items.length>1&&<div className="market-listing-order-tools" aria-label={language==='ID'?'Pengaturan item listing':'Listing item controls'} aria-busy={reordering||removingItemIndex===index}><button type="button" className="market-listing-drag-handle" draggable={!reordering&&removingItemIndex===null} disabled={reordering||removingItemIndex!==null} aria-label={language==='ID'?`Pindahkan ${item.card.name}`:`Reorder ${item.card.name}`} title={language==='ID'?'Seret untuk mengubah urutan':'Drag to reorder'} onDragStart={event=>{event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',String(index));setDraggingIndex(index)}} onDragEnd={()=>setDraggingIndex(null)}><DotsSixVerticalIcon size={16}/></button><button type="button" aria-label={language==='ID'?`Pindahkan ${item.card.name} ke atas`:`Move ${item.card.name} up`} title={language==='ID'?'Pindah ke atas':'Move up'} disabled={reordering||removingItemIndex!==null||index===0} onClick={()=>{const next=[...items];next.splice(index-1,0,next.splice(index,1)[0]);onReorder?.(next)}}><ArrowUpIcon size={14}/></button><button type="button" aria-label={language==='ID'?`Pindahkan ${item.card.name} ke bawah`:`Move ${item.card.name} down`} title={language==='ID'?'Pindah ke bawah':'Move down'} disabled={reordering||removingItemIndex!==null||index===items.length-1} onClick={()=>{const next=[...items];next.splice(index+1,0,next.splice(index,1)[0]);onReorder?.(next)}}><ArrowDownIcon size={14}/></button><button type="button" className="market-listing-remove-item" aria-label={t(`Remove ${item.card.name} from listing`,`Hapus ${item.card.name} dari listing`)} title={t('Remove from listing','Hapus dari listing')} disabled={reordering||removingItemIndex!==null} onClick={()=>void removeListingItem(item,index)}><Trash size={14}/></button></div>}
+            {canManageListing&&listingType==='WTS'&&items.length>1&&<div className="market-listing-order-tools" aria-label={language==='ID'?'Pengaturan item listing':'Listing item controls'} aria-busy={reordering||removingItemIndex===index}><button type="button" className="market-listing-drag-handle" draggable={!reordering&&removingItemIndex===null} disabled={reordering||removingItemIndex!==null} aria-label={language==='ID'?`Pindahkan ${item.card.name}`:`Reorder ${item.card.name}`} title={language==='ID'?'Seret untuk mengubah urutan':'Drag to reorder'} onDragStart={event=>{event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',String(index));setDraggingIndex(index)}} onDragEnd={()=>setDraggingIndex(null)}><DotsSixVerticalIcon size={16}/></button><button type="button" aria-label={language==='ID'?`Pindahkan ${item.card.name} ke atas`:`Move ${item.card.name} up`} title={language==='ID'?'Pindah ke atas':'Move up'} disabled={reordering||removingItemIndex!==null||index===0} onClick={()=>{const next=[...items];next.splice(index-1,0,next.splice(index,1)[0]);onReorder?.(next)}}><ArrowUpIcon size={14}/></button><button type="button" aria-label={language==='ID'?`Pindahkan ${item.card.name} ke bawah`:`Move ${item.card.name} down`} title={language==='ID'?'Pindah ke bawah':'Move down'} disabled={reordering||removingItemIndex!==null||index===items.length-1} onClick={()=>{const next=[...items];next.splice(index+1,0,next.splice(index,1)[0]);onReorder?.(next)}}><ArrowDownIcon size={14}/></button><button type="button" className="market-listing-remove-item" aria-label={t(`Remove ${item.card.name} from listing`,`Hapus ${item.card.name} dari listing`)} title={t('Remove from listing','Hapus dari listing')} disabled={reordering||removingItemIndex!==null} onClick={()=>setConfirmRemoveItem({item,index})}><Trash size={14}/></button></div>}
             <small className="market-card-meta">{item.generalProduct?<><span>{generalMarketCategoryLabel(item.generalProduct.category,language)}</span>{[item.generalProduct.brand,item.generalProduct.model].filter(Boolean).map(value=><span key={value}>{value}</span>)}</>:item.sealedProductId?<><span>{item.card.setCode}</span><span>{item.language}</span><span>{item.card.variant}</span></>:<><span>{marketCardReference(item.card)}</span><span>{item.card.rarity}</span><span>{item.language}</span></>}</small>
             {item.generalProduct?.attributes&&Object.entries(item.generalProduct.attributes).some(([,value])=>Boolean(value))&&<small className="market-general-product-specs">{Object.entries(item.generalProduct.attributes).filter(([,value])=>Boolean(value)).map(([key,value])=><span key={key}><b>{GENERAL_SPEC_LABELS[key]?.[language==='ID'?1:0]??key}</b> {value}</span>)}</small>}
             <p className="market-listing-card-condition">{item.productType==='GRADED'?<><span>{[item.gradingCompany,item.grade].filter(Boolean).join(' ')}</span>{item.certification&&<small className="market-listing-certification">Cert {item.certification}</small>}</>:item.sealedProductId?<span>{productConditionLabel(item.condition,language)}</span>:<span>{item.condition}</span>}{!readOnly&&!singleCopyListing&&availableQuantity>0&&<em>{amount}/{availableQuantity} {t('selected','dipilih')}</em>}{item.heldQuantity? <em>{item.heldQuantity} {t('reserved','dipesan')}</em>:null}</p>
@@ -921,6 +925,15 @@ export function MarketListingItems({items,currency,listingType,listingId,listing
     {canManageListing&&listingType==='WTS'&&!items.some(item=>item.sealedProductId)&&<MarketAddCardsModal key={addCardsOpen?'open':'closed'} open={addCardsOpen} listingId={listingId} listingItems={items.map(item=>({instanceId:item.instanceId,printingId:item.id,quantity:item.quantity,condition:item.condition,unitAmount:item.unitAmount,card:item.card,language:item.language}))} currency={currency} language={language} onClose={()=>setAddCardsOpen(false)} onAdded={cards=>{onItemsAdded?.(cards);router.refresh()}}/>}
     {preview&&<CardPreviewModal card={preview} initialPrintingId={previewPrintingId} printingIds={items.map(item=>item.id)} language={preview.language==='JP'?'JP':'EN'} cards={items.map(item=>item.card)} marketActions={!readOnly&&!previewOnly} onClose={()=>{setPreview(undefined);setPreviewPrintingId(undefined)}} onNavigate={(card,index)=>{setPreview(card);setPreviewPrintingId(items[index]?.id)}}/>}
     <AddEditItemModal key={`${vaultTarget?.id??'market-listing-card'}-${Boolean(vaultTarget)}`} open={Boolean(vaultTarget)} onClose={()=>setVaultTarget(null)} onSaved={()=>router.refresh()} initialCard={vaultTarget?.card} initialPrintingId={vaultTarget?.id} isAnonymous={!session?.user} language={language}/>
+    <ConfirmDialog
+      open={Boolean(confirmRemoveItem)}
+      onOpenChange={open=>{if(!open&&removingItemIndex===null)setConfirmRemoveItem(null);}}
+      title={confirmRemoveItem?t(`Remove ${confirmRemoveItem.item.card.name} from this listing? It will stay in your Vault.`,`Hapus ${confirmRemoveItem.item.card.name} dari listing ini? Kartu tetap ada di Vault Anda.`):''}
+      confirmLabel={t('Remove','Hapus')}
+      cancelLabel={t('Cancel','Batal')}
+      busy={removingItemIndex!==null}
+      onConfirm={()=>{if(confirmRemoveItem)void removeListingItem(confirmRemoveItem.item,confirmRemoveItem.index);}}
+    />
     {!readOnly&&totalAvailable>0&&<footer className={`market-listing-selection${offerJustSent?' has-push-prompt':''}`} aria-live="polite">
       <div className="market-listing-selection-info">
         <span>{activeOffer?(activeOffer.viewerIsActor?t('Offer sent, awaiting a response.','Penawaran terkirim, menunggu tanggapan.'):t('A counteroffer is waiting for you.','Ada penawaran balik untuk Anda.')):selectedCount?(items.some(item=>item.sealedProductId)?language==='ID'?`${selectedCount} produk dipilih`:`${selectedCount} ${selectedCount===1?'item':'items'} selected`:language==='ID'?`${selectedCount} kartu dipilih`:`${selectedCount} ${selectedCount===1?'card':'cards'} selected`):t('Select cards to calculate a total','Pilih kartu untuk menghitung total')}</span>
@@ -946,7 +959,7 @@ export function MarketListingItems({items,currency,listingType,listingId,listing
       </div>
       <div className="market-listing-selection-actions">
         {isBuying&&<button type="button" className="button market-buy-selected" disabled={!selectedCount||submitting||previewOnly} onClick={buySelected}>{singleCopyListing?t('Buy now','Beli sekarang'):t('Buy selected','Beli pilihan')}</button>}
-        {isBuying&&!readOnly&&<button type="button" className={`button secondary market-add-cart${selectionInCart?' is-in-cart':''}`} title={selectionInCart?t('In cart — view cart','Sudah di keranjang — lihat keranjang'):t('Add selected cards to cart','Tambahkan kartu pilihan ke keranjang')} aria-label={selectionInCart?t('In cart — view cart','Sudah di keranjang — lihat keranjang'):t('Add selected cards to cart','Tambahkan kartu pilihan ke keranjang')} aria-pressed={selectionInCart} disabled={!selectedCount||submitting||previewOnly} onClick={addSelectedToCart}>{selectionInCart?<Check size={18}/>:<Cart size={18}/>}</button>}
+        {isBuying&&!readOnly&&<button type="button" className={`button secondary market-add-cart${selectionInCart?' is-in-cart':''}`} title={selectionInCart?t('In cart, view cart','Sudah di keranjang, lihat keranjang'):t('Add selected cards to cart','Tambahkan kartu pilihan ke keranjang')} aria-label={selectionInCart?t('In cart, view cart','Sudah di keranjang, lihat keranjang'):t('Add selected cards to cart','Tambahkan kartu pilihan ke keranjang')} aria-pressed={selectionInCart} disabled={!selectedCount||submitting||previewOnly} onClick={addSelectedToCart}>{selectionInCart?<Check size={18}/>:<Cart size={18}/>}</button>}
         {activeOffer&&<button type="button" className="button market-listing-offer-action" onClick={()=>openOfferConversation(activeOffer.id)}>{activeOffer.viewerIsActor?t('See offer','Lihat penawaran'):t('Review counteroffer','Tinjau penawaran balik')}</button>}
         {!activeOffer&&acceptsOffers&&<button type="button" className="button market-listing-offer-action" disabled={!selectedCount||submitting||sealedPhotoBusy||(isSealedRequest&&!sealedOfferReady)||!offerCheckComplete||previewOnly} onClick={continueOffer}>{submitting?t('Sending...','Mengirim...'):!offerCheckComplete?t('Checking offer…','Memeriksa penawaran…'):session?(hasPriceAdjustments?t('Submit offer','Kirim penawaran'):actionLabel):(language==='ID'?`Masuk untuk ${isBuying?'menawar':'menawarkan'}`:`Sign in to ${actionLabel.toLowerCase()}`)}</button>}
         <ShareButton
@@ -1084,7 +1097,7 @@ export function MarketListingDetailView({
   const activeAuctionSlots = auctionSlots.length > 0 ? auctionSlots : auctionDetail ? [auctionDetail] : [];
   const hasEndedZeroBidAuction = listing.type === 'WTA'
     && activeAuctionSlots.length > 0
-    && activeAuctionSlots.every(slot => slot.auction.bidCount === 0 && (slot.auction.status !== 'ACTIVE' || Date.parse(slot.auction.endsAt) <= Date.now()));
+    && activeAuctionSlots.every(slot => slot.auction.bidCount === 0 && (slot.auction.status !== 'ACTIVE' || hasTimestampPassed(slot.auction.endsAt)));
   const canExtend = isExpired || hasEndedZeroBidAuction || (daysLeft !== null && daysLeft <= maxEarlyExtendDays);
 
   const listingLanguages = useMemo(() => {

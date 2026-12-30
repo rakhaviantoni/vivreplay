@@ -2681,7 +2681,10 @@ html[data-theme='dark'] .market-social-tip {
   border: 2px solid var(--vp-line, #dfd2bc);
   border-radius: 16px;
   background: var(--vp-surface, #fffaf0);
-  transition: all 0.2s ease;
+  transition:
+    transform 200ms cubic-bezier(0.23, 1, 0.32, 1),
+    border-color 200ms ease,
+    background-color 200ms ease;
 }
 .market-social-mode-card:hover {
   border-color: #c69534;
@@ -2740,7 +2743,7 @@ html[data-theme='dark'] .market-social-mode-card.is-active div.p-2 {
   border-radius: 10px !important;
   cursor: pointer !important;
   font-weight: 750 !important;
-  transition: all 0.16s ease !important;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease, border-color 160ms ease, color 160ms ease !important;
 }
 
 /* Light mode primary button: Dark Forest Green (#263832) with warm cream text (#fff9ed) */
@@ -2805,7 +2808,7 @@ html[data-theme='dark'] .market-social-dialog button[data-variant='default']:hov
   border-radius: 10px !important;
   cursor: pointer !important;
   font-weight: 650 !important;
-  transition: all 0.16s ease !important;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease, border-color 160ms ease, color 160ms ease !important;
 }
 
 /* Light mode secondary button: Raised Card surface (#ffffff) with Dark Ink text (#2b2319) */
@@ -3180,7 +3183,7 @@ button.market-listing-add-cards {
   font: 700 12px/1 var(--font-sans) !important;
   white-space: nowrap !important;
   cursor: pointer !important;
-  transition: all 0.18s ease !important;
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 180ms ease, border-color 180ms ease, color 180ms ease !important;
 }
 
 /* Light mode: Clean raised card surface with dark ink text and rich amber icon */

@@ -1,5 +1,6 @@
 'use client';
 
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Minus, Plus, Translate, Trash } from '@phosphor-icons/react';
 import { toast } from 'sonner';
@@ -122,6 +123,7 @@ export function CardStackControls({ item, stackItems, quantity, isAnonymous, onS
     }
   };
 
+  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   if (item.type !== 'RAW') return null;
   const selectPrinting=(printingId:string)=>{
     const nextPrinting=options.find(option=>option.id===printingId);
@@ -134,7 +136,7 @@ export function CardStackControls({ item, stackItems, quantity, isAnonymous, onS
         {options.length > 1 && <button type="button" className="vault-printing-trigger" aria-label={hasActiveListing?'Remove the active listing before changing printing':'Change card printing'} aria-expanded={pickerOpen} aria-haspopup="dialog" title={hasActiveListing?'Remove the active listing before changing printing':'Change card printing'} disabled={busy||hasActiveListing} onClick={()=>setPickerOpen(value=>!value)}><Translate size={13}/><span><small>Printing</small><b><span>{chosenLanguage}</span><span>{displayVariant}</span></b></span><span className="vault-printing-trigger-change">{hasActiveListing?'Listed':'Change'}</span></button>}
       <div className="vault-quantity-stepper" aria-label={`Quantity, ${quantity} copies`}>
         <button type="button" aria-label={removableQuantity===1?`Delete ${item.card.name} from Vault`:`Remove one ${item.card.name}`} title={removableQuantity===0?'All copies are listed':removableQuantity===1?'Delete unlisted copy from Vault':'Remove one unlisted copy'} disabled={busy||removableQuantity===0} onClick={() => {
-          if(removableQuantity===1){if(window.confirm(`Remove ${item.card.name} from your Vault?`))void update({quantity:0});}
+          if(removableQuantity===1){setConfirmRemoveOpen(true);}
           else void update({quantity:quantity-1});
         }}>{removableQuantity===1?<Trash size={12}/>:<Minus size={12}/>}</button>
         <span>{quantity}</span>
@@ -150,6 +152,18 @@ export function CardStackControls({ item, stackItems, quantity, isAnonymous, onS
           return <button type="button" role="listitem" key={option.id} className={`vault-printing-choice ${selected?'is-selected':''}`} aria-pressed={selected} disabled={busy} onClick={()=>selectPrinting(option.id)}><span className="vault-printing-choice-art"><CardArt card={preview} small/></span><span className="vault-printing-choice-meta"><b>{printingLabel(option.variant)}</b><small>{isPokemonCard?pokemonPublicReference({code:item.card.code,setCode:option.set_code,printingCode:option.printing_code}):(option.printing_code??item.card.code)}</small></span><span className="vault-printing-choice-check">{selected&&<Check size={14}/>}</span></button>;
         })}</div>
       </section>}
+      <ConfirmDialog
+        open={confirmRemoveOpen}
+        onOpenChange={setConfirmRemoveOpen}
+        title={`Remove ${item.card.name} from your Vault?`}
+        confirmLabel="Remove"
+        cancelLabel="Cancel"
+        busy={busy}
+        onConfirm={() => {
+          setConfirmRemoveOpen(false);
+          void update({ quantity: 0 });
+        }}
+      />
     </div>
   );
 }

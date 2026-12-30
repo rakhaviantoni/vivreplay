@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { register } from 'node:module';
+import * as nodeModule from 'node:module';
 import type { D1Database } from '@cloudflare/workers-types';
 import {
   LISTING_POLICIES,
@@ -19,7 +19,14 @@ export async function resolve(specifier, context, nextResolve) {
   return nextResolve(specifier, context);
 }
 `;
-register(`data:text/javascript;base64,${Buffer.from(cfLoader).toString('base64')}`);
+const cfStubUrl = 'data:text/javascript,export const env = {};';
+const syncHooks = (nodeModule as unknown as { registerHooks?: (hooks: { resolve: (specifier: string, context: unknown, next: (s: string, c: unknown) => unknown) => unknown }) => void }).registerHooks;
+if (syncHooks) {
+  // Synchronous hooks keep tsx's own loader working on current Node; async register() returns empty modules there.
+  syncHooks({ resolve: (specifier, context, next) => (specifier === 'cloudflare:workers' ? { shortCircuit: true, url: cfStubUrl } : next(specifier, context)) });
+} else {
+  nodeModule.register(`data:text/javascript;base64,${Buffer.from(cfLoader).toString('base64')}`);
+}
 
 /** Lightweight D1 adapter backed by Node's built-in SQLite for end-to-end market simulation tests. */
 function createSqliteD1(): { db: D1Database; raw: DatabaseSync } {

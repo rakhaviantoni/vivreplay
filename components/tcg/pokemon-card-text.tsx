@@ -359,7 +359,7 @@ export function PokemonCardText({ code, name, language, source, printingId, onEv
     if (!stage && depth === 0) return lang === 'ID' ? 'Dasar' : lang === 'JP' ? 'たね' : 'Basic';
     return stage ? formatStage(stage, lang) : lang === 'ID' ? `Tahap ${depth}` : lang === 'JP' ? `Stage ${depth}` : `Stage ${depth}`;
   };
-  const energyValues = (items?: Array<{ type?: string; value?: string }>) => items?.length ? <span className="pokemon-fact-energy-list">{items.map((item,index) => <span className="pokemon-fact-energy" key={`${item.type}-${index}`}><EnergySymbol type={item.type ?? ''}/>{item.value && <small>{item.value}</small>}</span>)}</span> : <span className="pokemon-fact-dash">—</span>;
+  const energyValues = (items?: Array<{ type?: string; value?: string }>) => items?.length ? <span className="pokemon-fact-energy-list">{items.map((item,index) => <span className="pokemon-fact-energy" key={`${item.type}-${index}`}><EnergySymbol type={item.type ?? ''}/>{item.value && <small>{item.value}</small>}</span>)}</span> : <span className="pokemon-fact-dash">-</span>;
 
   return <div className="pokemon-card-text">
     {textLoading ? <div className="pokemon-card-text-loading" role="status" aria-label={lang === 'ID' ? 'Memuat teks kartu' : lang === 'JP' ? 'カードテキストを読み込み中' : 'Loading card text'}><i/><i/><i/><i/></div> : <>
@@ -412,7 +412,7 @@ export function PokemonCardText({ code, name, language, source, printingId, onEv
       {!stageNodes.length && evolutionLoading && <section className="pokemon-evolution pokemon-evolution-loading" role="status" aria-label={lang === 'ID' ? 'Memuat evolusi' : lang === 'JP' ? '進化を読み込み中' : 'Loading evolution'}>
         <div className="pokemon-evolution-track" aria-hidden="true"><div className="pokemon-evolution-skeleton-step"><i/><b/><i/></div><span className="pokemon-evolution-skeleton-arrow"/><div className="pokemon-evolution-skeleton-step"><i/><b/><i/></div></div>
       </section>}
-      {(cardSource.weaknesses?.length || cardSource.resistances?.length || cardSource.retreat !== undefined) && <dl className="pokemon-fact-combat"><div><dt>{copy.weakness}</dt><dd>{energyValues(cardSource.weaknesses)}</dd></div><div><dt>{copy.resistance}</dt><dd>{energyValues(cardSource.resistances)}</dd></div><div><dt>{copy.retreat}</dt><dd>{cardSource.retreat !== undefined && cardSource.retreat > 0 ? <EnergyCost cost={Array.from({ length: Math.min(cardSource.retreat, 10) }, () => 'Colorless')} language={lang}/> : <span className="pokemon-fact-dash">—</span>}</dd></div></dl>}
+      {(cardSource.weaknesses?.length || cardSource.resistances?.length || cardSource.retreat !== undefined) && <dl className="pokemon-fact-combat"><div><dt>{copy.weakness}</dt><dd>{energyValues(cardSource.weaknesses)}</dd></div><div><dt>{copy.resistance}</dt><dd>{energyValues(cardSource.resistances)}</dd></div><div><dt>{copy.retreat}</dt><dd>{cardSource.retreat !== undefined && cardSource.retreat > 0 ? <EnergyCost cost={Array.from({ length: Math.min(cardSource.retreat, 10) }, () => 'Colorless')} language={lang}/> : <span className="pokemon-fact-dash">-</span>}</dd></div></dl>}
     </section>}
   </div>;
 }

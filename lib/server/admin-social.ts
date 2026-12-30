@@ -162,7 +162,7 @@ export async function saveOrPublishAdminSocialPost(
   const assetConfigJson = input.assetConfig ? JSON.stringify(input.assetConfig) : null;
 
   let status: AdminSocialPostStatus = 'DRAFT';
-  let scheduledAt: string | null = input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null;
+  const scheduledAt: string | null = input.scheduledAt ? new Date(input.scheduledAt).toISOString() : null;
   let publishedAt: string | null = null;
   let postId: string | null = null;
   let errorMessage: string | null = null;

@@ -1,4 +1,4 @@
-# TCG platform — Phase 1 foundation
+# TCG platform: Phase 1 foundation
 
 ## Implemented vertical slice
 
@@ -34,7 +34,7 @@ Not a production launch certification: configure approved auth/database, adminis
 
 ## Commands
 
-`npm install` · `npm run dev` · `npm run typecheck` · `npm run lint` · `npm test` · `npm run build`
+`npm install`, `npm run dev`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`
 
 Schema migration: `npm run db:generate`. Migrations are schema-only. Seed inserts are idempotent and transactional; imports do not delete upstream-missing records.
 

@@ -1,5 +1,6 @@
 'use client';
 
+import {ConfirmDialog} from '@/components/ui/confirm-dialog';
 import LocalizedAnchor from '@/components/ui/localized-link';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -64,6 +65,7 @@ export function SlabDetailModal({
   const [pokemonPrintingData,setPokemonPrintingData]=useState<{printingId:string;source:Record<string,unknown>|null}|null>(null);
   const [estimateRate,setEstimateRate]=useState<{currency:string;rate:number}|null>(null);
   const [savedMarketEstimateIdr,setSavedMarketEstimateIdr]=useState<number|null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const portalTarget=typeof document==='undefined'?null:document.body;
 
   useEffect(()=>{
@@ -163,7 +165,9 @@ export function SlabDetailModal({
   const vBadge = getVerificationBadge();
   const VIcon = vBadge?.icon;
 
-  return createPortal((
+  return (
+    <>
+    {createPortal((
     <div className="vault-slab-detail-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }} style={{
       position: 'fixed',
       inset: 0,
@@ -505,7 +509,7 @@ export function SlabDetailModal({
             title={Number(slab.listedQuantity??0)>0?'Close the active listing before deleting this slab':'Remove this slab from your Vault'}
             onClick={()=>{
               if(Number(slab.listedQuantity??0)>0)return;
-              if(window.confirm(`Remove ${slab.card.name} from your Vault?`))onDelete(slab.id);
+              setConfirmDeleteOpen(true);
             }}
           >
             <Trash size={14}/>
@@ -517,5 +521,17 @@ export function SlabDetailModal({
       </div>
       </div>
     </div>
-  ),portalTarget);
+  ),portalTarget)}
+    <ConfirmDialog
+      open={confirmDeleteOpen}
+      onOpenChange={setConfirmDeleteOpen}
+      title={`Remove ${slab.card.name} from your Vault?`}
+      confirmLabel="Delete"
+      cancelLabel="Cancel"
+      onConfirm={() => {
+        setConfirmDeleteOpen(false);
+        onDelete(slab.id);
+      }}
+    />
+  </>);
 }
