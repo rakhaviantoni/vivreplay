@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { plainText } from '../lib/plain-text';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 
 type TcgLanguage = 'en' | 'id' | 'ja';
@@ -290,11 +291,11 @@ for (const item of uniqueCards.values()) {
   const setId = card.set?.id ?? item.set.id;
   const type = card.category ?? 'Pokémon';
   const types = Array.isArray(card.types) ? card.types : [];
-  const effect = effectText(card);
+  const effect = plainText(effectText(card));
   const traits = [card.stage, card.suffix, card.evolvesFrom ? `Evolves from ${card.evolvesFrom}` : null].filter(Boolean);
-  const identity = { id: identityId, game_id: gameId, code: identityCode, name: card.name ?? card.id, color: types.join('/ ') || 'Colorless', card_type: type, cost: 0, power: Number.parseInt(String(card.hp ?? 0), 10) || 0, effect_text: effect, created_at: startedAt, updated_at: startedAt };
+  const identity = { id: identityId, game_id: gameId, code: identityCode, name: plainText(card.name ?? card.id), color: types.join('/ ') || 'Colorless', card_type: type, cost: 0, power: Number.parseInt(String(card.hp ?? 0), 10) || 0, effect_text: effect, created_at: startedAt, updated_at: startedAt };
   identityByKey.set(identityCode, identity);
-  localizedRows.push({ identity_id: identityId, language: lang, name: card.name ?? card.id, effect_text: effect, traits_text: traits.join(', '), updated_at: startedAt });
+  localizedRows.push({ identity_id: identityId, language: lang, name: plainText(card.name ?? card.id), effect_text: effect, traits_text: traits.join(', '), updated_at: startedAt });
   const image = imageUrl(card.image);
   const printingId = stableId(`printing:${lang}:${card.id}`);
   printingRows.push({ id: printingId, identity_id: identityId, language: lang, set_id: setIds.get(setId) ?? stableId(`set:${setId}`), set_code: setId, set_name: card.set?.name ?? item.set.name ?? setId, rarity: rarityValue(card.rarity), variant: 'Standard', source_kind: 'tcgdex', created_at: startedAt, sub_types: JSON.stringify(traits), counter_amount: 0, attribute: type, card_image_url: image, source_payload: JSON.stringify(card), printing_code: card.localId ?? card.id, release_date: item.set.releaseDate ?? null });
