@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { plainText } from '../lib/plain-text';
 
 type FilterOption = { value?: string; code?: string | null };
 type Taxonomy = { id: number; value: string; code?: string; image_url?: string; metadata?: { release_date?: string } };
@@ -35,8 +36,12 @@ const failures: string[] = [];
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 if (apply && dryRun) throw new Error('Choose either --dry-run or --apply, not both.');
-if (apply && selectedTaxonomyId !== 60) throw new Error('Production apply requires the approved single-set scope: --taxonomy-id=60 (MA6).');
-if (apply && !mainNumberedOnly) throw new Error('Production MA6 apply requires --main-numbered-only to limit the import to cards 001–130.');
+const missingOnly = process.argv.includes('--missing-only');
+const fullImportApproved = process.env.CARDTELL_APPROVED_FULL_IMPORT === '1' && missingOnly && !selectedTaxonomyId && !mainNumberedOnly;
+if (apply && !fullImportApproved) {
+  if (selectedTaxonomyId !== 60) throw new Error('Production apply requires --taxonomy-id=60 (MA6), or --missing-only with CARDTELL_APPROVED_FULL_IMPORT=1 for the approved full import of cards not yet in D1.');
+  if (!mainNumberedOnly) throw new Error('Production MA6 apply requires --main-numbered-only to limit the import to cards 001-130.');
+}
 
 function stableId(key: string) {
   const bytes = createHash('sha256').update(`vivreplay:cardtell-pokemon-id:${key}`).digest().subarray(0, 16);
@@ -187,6 +192,16 @@ if (mainNumberedOnly) {
 
 const allProducts = new Map<number, ProductRecord>();
 for (const result of perSet) for (const product of result.products) allProducts.set(product.id, { product, taxonomy: result.taxonomy });
+const existingCardtellIds = new Set<number>();
+if (missingOnly) {
+  const query = "SELECT DISTINCT json_extract(source_payload,'$.cardtellId') AS id FROM tcg_card_printings WHERE source_kind='cardtell' AND json_extract(source_payload,'$.cardtellId') IS NOT NULL";
+  const output = execFileSync('node_modules/.bin/wrangler', [
+    'd1', 'execute', d1Name, ...(local ? ['--local', '--persist-to', '.wrangler/state'] : ['--remote']),
+    '--config', d1Config, '--json', '--command', query,
+  ], { encoding: 'utf8', maxBuffer: 100 * 1024 * 1024, env: { ...process.env, WRANGLER_LOG_PATH: join(tmpdir(), 'vivreplay-cardtell-existing.log') } });
+  for (const row of (JSON.parse(output) as Array<{ results?: Array<{ id?: number | string }> }>).flatMap(result => result.results ?? [])) existingCardtellIds.add(Number(row.id));
+  console.log(`D1 already has ${existingCardtellIds.size} Cardtell cards. Only the missing ones will be written.`);
+}
 const allTypeOptions = [...new Set(perSet.flatMap(result => result.options?.cardTypes ?? []).map(option => option.value?.trim()).filter((value): value is string => Boolean(value)))];
 const allRarityOptions = [...new Set(perSet.flatMap(result => result.options?.rarities ?? []).map(option => option.value?.trim()).filter((value): value is string => Boolean(value)))];
 const allRegulationOptions = [...new Set(perSet.flatMap(result => result.options?.regulations ?? []).map(option => option.value?.trim()).filter((value): value is string => Boolean(value)))];
@@ -196,7 +211,8 @@ const categoryMap = new Map<number, string>();
 const rarityMap = new Map<number, string>();
 const regulationMap = new Map<number, string>();
 const productsWithRegulationFilters = new Set(perSet.flatMap(({ products, options }) => options?.regulations?.length ? products.map(product => product.id) : []));
-const filterTasks = catalogOnly ? [] : perSet.flatMap(({ taxonomy, options: setOptions }) => [
+const setsNeedingFilters = new Set(perSet.filter(({ products }) => !missingOnly || products.some(product => !existingCardtellIds.has(product.id))).map(({ taxonomy }) => taxonomy.id));
+const filterTasks = catalogOnly ? [] : perSet.filter(({ taxonomy }) => setsNeedingFilters.has(taxonomy.id)).flatMap(({ taxonomy, options: setOptions }) => [
   ...(setOptions?.cardTypes ?? []).map(option => option.value?.trim()).filter((value): value is string => Boolean(value))
     .map(value => ({ taxonomy, value, field: 'card_type' as const, destination: categoryMap })),
   ...(setOptions?.rarities ?? []).map(option => option.value?.trim()).filter((value): value is string => Boolean(value))
@@ -297,6 +313,7 @@ const assetSources: Record<string, unknown>[] = [];
 const seenCodes = new Set<string>();
 let missingImages = 0;
 for (const [id, { product, taxonomy }] of allProducts) {
+  if (existingCardtellIds.has(id)) continue;
   const setCode = String(taxonomy.code ?? '').trim();
   if (!setCode || !/^[A-Z0-9_-]{1,32}$/i.test(setCode)) {
     failures.push(`product ${id}: invalid or missing set code`);
@@ -321,15 +338,15 @@ for (const [id, { product, taxonomy }] of allProducts) {
     category: type, ...(rarity ? { rarity } : {}), ...(regulationMark ? { regulationMark } : {}),
     set: { id: String(taxonomy.id), name: taxonomy.value, cardCount: {} },
   };
-  identities.push({ id: identityId, game_id: gameId, code: identityCode, name: product.name ?? `Card ${id}`, color: 'Colorless', card_type: type, cost: 0, power: 0, effect_text: '', created_at: startedAt, updated_at: startedAt });
-  localizations.push({ identity_id: identityId, language: 'ID', name: product.name ?? `Kartu ${id}`, effect_text: '', traits_text: type, updated_at: startedAt });
+  identities.push({ id: identityId, game_id: gameId, code: identityCode, name: plainText(product.name ?? `Card ${id}`), color: 'Colorless', card_type: type, cost: 0, power: 0, effect_text: '', created_at: startedAt, updated_at: startedAt });
+  localizations.push({ identity_id: identityId, language: 'ID', name: plainText(product.name ?? `Kartu ${id}`), effect_text: '', traits_text: type, updated_at: startedAt });
   printings.push({ id: printingId, identity_id: identityId, language: 'ID', set_id: stableId(`set:${taxonomy.id}`), set_code: setCode, set_name: taxonomy.value, rarity, variant: 'Standard', source_kind: 'cardtell', created_at: startedAt, sub_types: JSON.stringify([]), counter_amount: 0, attribute: type, card_image_url: image, source_payload: JSON.stringify(payload), printing_code: displayNumber, release_date: taxonomy.metadata?.release_date ?? null });
   rules.push({ identity_id: identityId, colors: JSON.stringify([]), card_type: type, cost: 0, power: 0, counter_amount: 0, attributes: JSON.stringify([type]), traits: JSON.stringify([]), rules_revision: 'cardtell-id-v1', updated_at: startedAt });
   if (image) assetSources.push({ id: stableId(`asset:${id}`), printing_id: printingId, source_type: 'cardtell', source_url: image, rights_status: 'source_attribution_pending_review', observed_at: startedAt, approved_for_display: false, approved_for_storage: false, created_at: startedAt, storage_variants: '{}' });
 }
 
 const summary = {
-  source: 'cardtell.id', language: 'ID', sets: taxonomies.length, products: allProducts.size,
+  source: 'cardtell.id', language: 'ID', sets: taxonomies.length, products: allProducts.size, alreadyInD1: existingCardtellIds.size, toWrite: printings.length,
   cardTypes: allTypeOptions.length, cardTypesMatched: categoryMap.size, rarities: allRarityOptions.length, raritiesMatched: rarityMap.size,
   regulations: allRegulationOptions.length, regulationsMatched: regulationMap.size,
   crossLanguageRarityMatches, crossLanguageRegulationMatches,
