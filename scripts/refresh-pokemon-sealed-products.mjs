@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { plainText } from './lib/plain-text.mjs';
 
 const USER_AGENT = 'VivrePlayCatalogSync/1.0';
 const OUTPUT_PATH = path.resolve(process.cwd(), 'packages/card-data/pokemon-sealed-products.json');
@@ -38,7 +39,7 @@ function classifyProductKind(name) {
 
 function stripHtml(raw) {
   if (!raw || typeof raw !== 'string') return undefined;
-  const text = raw
+  const text = plainText(raw)
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/gi, ' ')
@@ -109,8 +110,8 @@ async function run() {
 
           records.push({
             id,
-            name: product.name,
-            displayName: product.name,
+            name: plainText(product.name),
+            displayName: plainText(product.name),
             kind: classifyProductKind(product.name),
             setCode: group.abbreviation || '',
             edition: source.edition,

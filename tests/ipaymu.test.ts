@@ -45,7 +45,7 @@ test('iPaymu hosted checkout signs the exact JSON body sent to the gateway',asyn
     return Response.json({Status:200,Data:{SessionID:'session-123',Url:'https://sandbox.ipaymu.com/payment/session-123'}});
   }) as typeof fetch;
   try{
-    const result=await createIpaymuRedirect({orderId:'order-123',products:[{name:'Market Pro',quantity:1,unitPrice:15000,description:'Market Pro · 14 days'}],buyer:{name:'Test buyer',email:'test@example.com',phone:'+628123456789'},returnUrl:'https://vivreplay.com/checkout/order/order-123',cancelUrl:'https://vivreplay.com/checkout/order/order-123?cancelled',notifyUrl:'https://vivreplay.com/api/checkout/ipaymu/callback'});
+    const result=await createIpaymuRedirect({orderId:'order-123',products:[{name:'Market Pro',quantity:1,unitPrice:15000,description:'Market Pro, 14 days'}],buyer:{name:'Test buyer',email:'test@example.com',phone:'+628123456789'},returnUrl:'https://vivreplay.com/checkout/order/order-123',cancelUrl:'https://vivreplay.com/checkout/order/order-123?cancelled',notifyUrl:'https://vivreplay.com/api/checkout/ipaymu/callback'});
     const body=JSON.parse(capturedBody) as Record<string,unknown>;
     const bodyHash=hex(await crypto.subtle.digest('SHA-256',encoder.encode(capturedBody)));
     const expected=await signature(`POST:sandbox-va:${bodyHash}:sandbox-key`,'sandbox-key');

@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const clean = value => value.replace(/<br\s*\/?>/gi, '; ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/[・·]/g, ', ').replace(/\s+/g, ' ').trim();
+const clean = value => value.replace(/<br\s*\/?>/gi, '; ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/[・·]/g, ', ').replace(/\s*[—―]\s*/g, ' - ').replace(/\s+/g, ' ').trim();
 const fetchText = async url => {
   const response = await fetch(url, {signal: AbortSignal.timeout(30000)});
   if (!response.ok) throw new Error(`${response.status}: ${url}`);

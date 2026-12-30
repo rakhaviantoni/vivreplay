@@ -14,7 +14,7 @@ test('partial series count played games without assigning a series winner',()=>{
 });
 
 test('mirror variants merge under one leader and retain the actual game count',()=>{
-  const records=[match({leaderOneCode:'OP15-058',archetypeOne:'Purple Enel · Frankie',archetypeTwo:'Purple Enel · Dogs'})];
+  const records=[match({leaderOneCode:'OP15-058',archetypeOne:'Purple Enel - Frankie',archetypeTwo:'Purple Enel - Dogs'})];
   const stats=leaderStats(feed(records),records,[]);
   assert.equal(stats.length,1);assert.equal(stats[0].games,6);assert.equal(stats[0].wins,3);
   assert.equal(stats[0].playRate,1);

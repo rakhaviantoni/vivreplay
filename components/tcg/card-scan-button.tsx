@@ -241,7 +241,7 @@ function cardHref(card:CardScanCandidate,locale:'EN'|'ID'){
   return `${locale==='ID'?'/id':''}${path}?${params}`;
 }
 
-function scanVariantLabel(value:string){return value.split(/\s*[|·]\s*/)[0]?.trim()||value.trim()}
+function scanVariantLabel(value:string){return value.split(/\s*[|·]\s*|\s+-\s+/)[0]?.trim()||value.trim()}
 
 function cleanCardNumber(cardNumber?:string|null):string{
   if(!cardNumber)return '';

@@ -1,5 +1,6 @@
 import {database} from '@/lib/server/database';
 import {verifyTurnstile} from '@/lib/server/turnstile';
+import {plainText} from '@/lib/plain-text';
 
 type CardSnapshot={code?:unknown;name?:unknown;colour?:unknown;type?:unknown;cost?:unknown;power?:unknown;counter?:unknown;subtypes?:unknown;effect?:unknown;quantity?:unknown};
 type CoachRequest={question?:unknown;locale?:unknown;history?:unknown;context?:{leader?:CardSnapshot|null;opponentLeader?:CardSnapshot|null;deckSize?:unknown;deck?:unknown;candidates?:unknown}};
@@ -152,7 +153,7 @@ export async function POST(request:Request){
     const retryContext={leader:promptCard(leader,420),opponentLeader:promptCard(opponentLeader,80),deckSize,deckSummary,deck:deck.map(card=>promptCard(card,80)),candidates:candidates.slice(0,30).map(card=>promptCard(card,0)),...tournamentEvidence};
     if(!apiKey){await record({request,question,locale,leaderCode,deckSize,candidateCount,status:'CONFIGURATION_ERROR',durationMs:Date.now()-started,errorCode:'AI_GATEWAY_TOKEN_MISSING'});return Response.json({error:locale==='ID'?'Deck Coach belum dikonfigurasi.':'Deck Coach is not configured.'},{status:503});}
     const language=locale==='ID'?'Indonesian (Bahasa Indonesia)':'English';
-    const completion={model,temperature:.25,max_tokens:900,messages:[{role:'system',content:`You are VivrePlay’s One Piece Card Game coach. Respond in ${language}, even when card names and effects remain in their printed language. Use the supplied deck, deckSummary, candidates, and VivrePlay context only. Do not invent cards, effects, rules, prices, benchmarks, tournaments, or market availability. Tournament deck examples represent published decklists and final placements; they are not head-to-head match records and must never be presented as matchup win rates. Verified head-to-head records include match results transcribed from video analysis summaries and approved by the user. Count only completed series as series results; partial match summaries contribute only the games observed, and a partial score must never be presented as the final series score. State sample sizes alongside any rate. For mirror matchups, compare the listed deck-build variants; do not report a leader-versus-itself win rate. When verified records are absent, empirical matchup performance and win rates are unknown; you may still give qualitative matchup/card advice from the supplied card text and decklists. When you recommend a card, name its code. If no leader is supplied, explain that a leader is needed before a legal list can be completed. Treat every recommendation as a testing suggestion. Use short headings and bullets; stay under 450 words.`},...history,{role:'user',content:`Question: ${question}\n\nDECK CONTEXT:\n${JSON.stringify(promptContext)}`}]};
+    const completion={model,temperature:.25,max_tokens:900,messages:[{role:'system',content:`You are VivrePlay’s One Piece Card Game coach. Respond in ${language}, even when card names and effects remain in their printed language. Never use em dashes or middle dots; use commas, periods or plain hyphens instead. Use the supplied deck, deckSummary, candidates, and VivrePlay context only. Do not invent cards, effects, rules, prices, benchmarks, tournaments, or market availability. Tournament deck examples represent published decklists and final placements; they are not head-to-head match records and must never be presented as matchup win rates. Verified head-to-head records include match results transcribed from video analysis summaries and approved by the user. Count only completed series as series results; partial match summaries contribute only the games observed, and a partial score must never be presented as the final series score. State sample sizes alongside any rate. For mirror matchups, compare the listed deck-build variants; do not report a leader-versus-itself win rate. When verified records are absent, empirical matchup performance and win rates are unknown; you may still give qualitative matchup/card advice from the supplied card text and decklists. When you recommend a card, name its code. If no leader is supplied, explain that a leader is needed before a legal list can be completed. Treat every recommendation as a testing suggestion. Use short headings and bullets; stay under 450 words.`},...history,{role:'user',content:`Question: ${question}\n\nDECK CONTEXT:\n${JSON.stringify(promptContext)}`}]};
     const requestCompletion=(payload=completion)=>fetch(`${baseUrl}/chat/completions`,{method:'POST',headers:{'content-type':'application/json',authorization:`Bearer ${apiKey}`},body:JSON.stringify({...payload,stream:false}),signal:AbortSignal.timeout(22_000)});
     type ProviderResponse={choices?:Array<{message?:unknown;text?:unknown}>;output_text?:unknown;output?:unknown;error?:{message?:string}};
     let reply='';
@@ -164,7 +165,7 @@ export async function POST(request:Request){
         await record({request,question,locale,leaderCode,deckSize,candidateCount,status:'PROVIDER_ERROR',durationMs:Date.now()-started,errorCode:`HTTP_${response.status}`});
         return Response.json({error},{status:response.status});
       }
-      reply=response.ok?responseText(data).trim():'';
+      reply=response.ok?plainText(responseText(data)).trim():'';
       if(!reply){
         const compactCompletion={...completion,messages:[completion.messages[0],{role:'user',content:`Question: ${question}
 
@@ -172,7 +173,7 @@ DECK CONTEXT (compact):
 ${JSON.stringify(retryContext)}`}]};
         response=await requestCompletion(compactCompletion);
         data=await response.json().catch(()=>null) as ProviderResponse|null;
-        reply=response.ok?responseText(data).trim():'';
+        reply=response.ok?plainText(responseText(data)).trim():'';
       }
     }catch{
       reply='';

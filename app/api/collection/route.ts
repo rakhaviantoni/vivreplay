@@ -28,9 +28,9 @@ async function ensureCatalogPrinting(input:Awaited<ReturnType<typeof collectionI
   const baseVariant=card.variant??'Standard';
   const collision=await d.prepare('SELECT id FROM card_printings WHERE identity_id=? AND language=? AND set_code=? AND variant=? AND id<>?').bind(savedIdentity.id,language,setCode,baseVariant,input.printingId).first<{id:string}>();
   const suffix=(card.printingCode??input.printingId).replace(/[^a-zA-Z0-9-]/g,'').slice(-14);
-  let variant=collision?`${baseVariant} · ${suffix}`:baseVariant;
+  let variant=collision?`${baseVariant} - ${suffix}`:baseVariant;
   const variantCollision=await d.prepare('SELECT id FROM card_printings WHERE identity_id=? AND language=? AND set_code=? AND variant=? AND id<>?').bind(savedIdentity.id,language,setCode,variant,input.printingId).first<{id:string}>();
-  if(variantCollision)variant=`${baseVariant} · ${suffix} · ${input.printingId.replace(/-/g,'')}`;
+  if(variantCollision)variant=`${baseVariant} - ${suffix} - ${input.printingId.replace(/-/g,'')}`;
   await d.prepare('INSERT OR IGNORE INTO card_printings (id,identity_id,language,set_code,printing_code,rarity,variant,asset_source_id,image_url) VALUES (?,?,?,?,?,?,?,?,?)').bind(input.printingId,savedIdentity.id,language,setCode,card.printingCode??card.code,card.rarity,variant,liveAssetSourceId,card.imageUrl??existingPrinting?.imageUrl??assetUrl).run();
   await d.prepare('UPDATE card_printings SET identity_id=?,language=?,set_code=?,printing_code=?,rarity=?,variant=?,asset_source_id=?,image_url=? WHERE id=?').bind(savedIdentity.id,language,setCode,card.printingCode??card.code,card.rarity,variant,liveAssetSourceId,card.imageUrl??existingPrinting?.imageUrl??assetUrl,input.printingId).run();
   const saved=await d.prepare('SELECT id FROM card_printings WHERE id=?').bind(input.printingId).first<{id:string}>();

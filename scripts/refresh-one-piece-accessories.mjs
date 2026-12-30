@@ -4,7 +4,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const clean=value=>value.replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"').replace(/[・·]/g,' ').replace(/\s+/g,' ').trim();
+const clean=value=>value.replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"').replace(/[・·]/g,' ').replace(/\s*[—―]\s*/g,' - ').replace(/\s+/g,' ').trim();
 async function fetchResource(url){
   for(let attempt=0;attempt<3;attempt++){
     try{const response=await fetch(url,{signal:AbortSignal.timeout(30000)});if(!response.ok)throw new Error(`${response.status}: ${url}`);return response;}

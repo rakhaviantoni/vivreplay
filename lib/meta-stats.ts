@@ -142,7 +142,7 @@ export function leaderStats(feed:MetaFeed,records:MetaMatch[],events:MetaEvent[]
   const stats=new Map<string,LeaderStat>();
   const get=(code:string,archetype:string)=>{
     let stat=stats.get(code);
-    if(!stat){const card=cards.get(code);stat={code,name:card?.name??archetype.split(' · ')[0],color:card?.color??archetype.match(/^(Red|Green|Blue|Purple|Black|Yellow)(?:\/(Red|Green|Blue|Purple|Black|Yellow))?/)?.[0]??'',games:0,wins:0,losses:0,series:0,seriesWins:0,players:new Set(),topFinishes:0,decks:0,playRate:0,winRate:null,tier:'Small sample'};stats.set(code,stat);}
+    if(!stat){const card=cards.get(code);stat={code,name:card?.name??archetype.split(/\s+(?:·|-)\s+/)[0],color:card?.color??archetype.match(/^(Red|Green|Blue|Purple|Black|Yellow)(?:\/(Red|Green|Blue|Purple|Black|Yellow))?/)?.[0]??'',games:0,wins:0,losses:0,series:0,seriesWins:0,players:new Set(),topFinishes:0,decks:0,playRate:0,winRate:null,tier:'Small sample'};stats.set(code,stat);}
     return stat;
   };
   for(const match of records){

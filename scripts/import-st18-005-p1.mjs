@@ -17,7 +17,7 @@ if(baseQuery.error)throw baseQuery.error;
 const englishResponse=await fetch(englishSource);
 if(!englishResponse.ok)throw new Error(`Could not download the provided English card art (${englishResponse.status}).`);
 const originals={EN:Buffer.from(await englishResponse.arrayBuffer()),JP:await readFile(suppliedJpPath)};
-const printingVariant='Alt art · ST18 · p1';
+const printingVariant='Alt art - ST18 - p1';
 const printings=['EN','JP'].map(language=>({
   identity_id:identityQuery.data.id,
   language,

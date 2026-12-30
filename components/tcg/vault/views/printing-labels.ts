@@ -4,7 +4,7 @@ export function onePieceVariantLabel(value:string|null|undefined,setCode:string|
   const set=normalizePrintingPart(setCode??'');
   const print=normalizePrintingPart(printingCode??'');
   const printNumber=normalizePrintingPart(printingCode?.match(/(?:_|\b)(p\d+)$/i)?.[1]??'');
-  const parts=String(value??'').split(/\s*[·•|/]\s*/).map(part=>part.trim()).filter(Boolean);
+  const parts=String(value??'').split(/\s*[·•|/]\s*|\s+-\s+/).map(part=>part.trim()).filter(Boolean);
   const label=parts.map(part=>{
     // Older imports sometimes put the set name before the actual variant.
     // Keep the printing style and drop that redundant catalog context.

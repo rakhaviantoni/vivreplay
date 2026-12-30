@@ -142,7 +142,7 @@ function selectedVaultPrinting(item:EnrichedCollectionItem){
   const selected=printings.find(printing=>String(printing.id)===String(item.printingId));
   if(selected?.sub_types)return selected;
   const normalizedCode=(value:string)=>value.replace(/_p\d+$/i,'').replace(/[^a-z0-9]/gi,'').toUpperCase();
-  const normalizedVariant=(value:string)=>value.split(' · ')[0].trim().toLowerCase();
+  const normalizedVariant=(value:string)=>value.split(/\s+(?:·|-)\s+/)[0].trim().toLowerCase();
   const metadataMatch=printings.find(printing=>(item.language??item.card.language??'EN').toUpperCase()===printing.language.toUpperCase()
     &&normalizeSetCode(item.setCode??item.card.setCode??'')===normalizeSetCode(printing.set_code??'')
     &&normalizedCode(item.printingCode??item.card.printingCode??item.card.code)===normalizedCode(printing.printing_code??'')
