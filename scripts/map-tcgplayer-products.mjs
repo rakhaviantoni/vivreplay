@@ -81,7 +81,7 @@ for (const [setCode, rows] of bySet) {
   }
   for (const row of target) {
     const ids = index.get(language === 'JP' ? numberKey(row.localId) : `${numberKey(row.localId)}|${productNameKey(row.name)}`) ?? [];
-    if (ids.length !== 1) { ids.length ? ambiguous++ : noMatch++; continue; }
+    if (ids.length !== 1) { if (ids.length) ambiguous++; else noMatch++; continue; }
     if (validate) {
       checked++;
       if (String(row.knownIds ?? '').split(',').includes(String(ids[0]))) agreed++; else disagreed++;
