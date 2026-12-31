@@ -28,7 +28,7 @@ try {
   // Ensure Cloudflare fetch handler injects Google tag directly into <head> and exports AuctionRoom DO
   const fetchHandlerPath = fileURLToPath(new URL("../node_modules/vinext/dist/server/fetch-handler.js", import.meta.url));
   let handlerCode = readFileSync(fetchHandlerPath, "utf8");
-  if (!handlerCode.includes('VivrePlay Market order reminder job') || !handlerCode.includes('export class AuctionRoom')) {
+  if (!handlerCode.includes('VivrePlay Market order reminder job') || !handlerCode.includes('export class AuctionRoom') || !handlerCode.includes('"/api/cron/catalog-prices"')) {
     handlerCode = `import handler from "virtual:vinext-worker-entry";
 import { DurableObject } from "cloudflare:workers";
 
@@ -240,7 +240,7 @@ var fetch_handler_default = {
       console.error("Scheduled Market notifications are not configured");
       return;
     }
-    const paths = ["/api/cron/market-orders", "/api/cron/pro-membership", "/api/cron/social-posts"];
+    const paths = ["/api/cron/market-orders", "/api/cron/pro-membership", "/api/cron/social-posts", "/api/cron/catalog-prices"];
     const work = Promise.all(paths.map(async (path) => {
       const request = new Request("https://vivreplay.com" + path, {
         method: "POST",

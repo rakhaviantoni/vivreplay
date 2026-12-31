@@ -2230,7 +2230,7 @@ export function Market({initialCards=[],modalOnly=false,listenForDeliveryEvents=
                       )}
                     </div>
                   )}
-                  {activeCardObj.gameSlug==='pokemon'&&selectedPrintingId&&<details className="market-pokemon-listing-activity"><summary>{locale==='ID'?'Aktivitas pasar':'Market activity'}</summary><CardMarketPanel game="pokemon" printingId={selectedPrintingId} printing={{language:activeCardObj.language,setCode:activeCardObj.setCode,printingCode:activeCardObj.printingCode,localCardNumber:activeCardObj.localCardNumber,variant:activeCardObj.variant}} disableExternalPrice/></details>}
+                  {activeCardObj.gameSlug==='pokemon'&&selectedPrintingId&&<details className="market-pokemon-listing-activity"><summary>{locale==='ID'?'Aktivitas pasar':'Market activity'}</summary><CardMarketPanel game="pokemon" printingId={selectedPrintingId} printing={{language:activeCardObj.language,setCode:activeCardObj.setCode,printingCode:activeCardObj.printingCode,localCardNumber:activeCardObj.localCardNumber,variant:activeCardObj.variant}}/></details>}
                   {/* Pick an owned copy for sale, or the kind of copy wanted. */}
                   {listingType==='WTS'&&ownedCopiesForConfig.length>0&&(
                     <fieldset className="market-owned-copy-picker">

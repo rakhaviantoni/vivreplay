@@ -151,7 +151,7 @@ function mapPrices(catalog, sourceCards) {
   }
   const grouped = new Map();
   for (const card of sourceCards) {
-    const code = normalize(card.card_code).replace(/P\d+$/, '');
+    const code = normalize(card.card_code).replace(/(\d{3})P\d+$/, '$1');
     const version = normalize(card.version);
     const amount = Number(card.price);
     const url = String(card.card_url ?? '');

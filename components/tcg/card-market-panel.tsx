@@ -10,11 +10,12 @@ import {priceChartingFallback,PRICECHARTING_USD_TO_IDR_RATE} from '@/lib/market/
 import {pokemonPublicReference} from '@/lib/pokemon-public-reference';
 import {printingLabel as formatPrintingVariant} from './card-printing-selector';
 
-type Observation = {amount:number; currency:string; observed_at:string; source_kind:string; source_record?:{payload?:{card_url?:unknown}}|null};
+type Observation = {amount:number; currency:string; observed_at:string; source?:string; source_kind:string; source_record?:{payload?:{card_url?:unknown}}|null};
 type SoldSale={unitAmount:number;quantity:number;soldAt:string};
 type ActiveListing={id:string;title:string;amount:number;currency:string;quantity:number;condition:string;city:string;seller:string;negotiable:boolean;createdAt:string};
 
-function yuyuteiUrl(observation:Observation|undefined) { const url=observation?.source_record?.payload?.card_url; return typeof url==='string'&&url.startsWith('https://yuyu-tei.jp/')?url:undefined; }
+function referenceSourceUrl(observation:Observation|undefined) { const url=observation?.source_record?.payload?.card_url; return typeof url==='string'&&(url.startsWith('https://yuyu-tei.jp/')||url.startsWith('https://www.tcgplayer.com/'))?url:undefined; }
+const referenceSourceName=(observation:Observation|undefined,fallback:string)=>observation?.source==='tcgplayer'?'TCGplayer':observation?.source==='yuyutei'?'Yuyutei':fallback;
 
 function money(amount:number, currency:string) {
   return new Intl.NumberFormat('en-US', {style:'currency', currency, maximumFractionDigits:currency==='JPY'?0:2}).format(amount);
@@ -28,7 +29,7 @@ function PriceLine({history,language}:{history:Observation[];language:'EN'|'ID'}
     return history.map((item,index)=>`${index/(history.length-1)*100},${100-(item.amount-low)/range*82-9}`).join(' ');
   },[history]);
   if(history.length<2||new Set(history.map(item=>item.amount)).size<2) return null;
-  return <figure className="card-price-line" aria-label={language==='ID'?'Riwayat harga Yuyutei':'Yuyutei price history'}><figcaption><span>{language==='ID'?'Riwayat harga':'Price history'}</span><small><time dateTime={history[0].observed_at}>{formatDate(history[0].observed_at,language)}</time> - <time dateTime={history.at(-1)!.observed_at}>{formatDate(history.at(-1)!.observed_at,language)}</time></small></figcaption><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={language==='ID'?'Tren harga menurut pantauan Yuyutei':'Price trend across Yuyutei price checks'}><polyline points={points}/></svg></figure>;
+  return <figure className="card-price-line" aria-label={language==='ID'?'Riwayat harga referensi':'Reference price history'}><figcaption><span>{language==='ID'?'Riwayat harga':'Price history'}</span><small><time dateTime={history[0].observed_at}>{formatDate(history[0].observed_at,language)}</time> - <time dateTime={history.at(-1)!.observed_at}>{formatDate(history.at(-1)!.observed_at,language)}</time></small></figcaption><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={language==='ID'?'Tren harga menurut pantauan Yuyutei':'Price trend across Yuyutei price checks'}><polyline points={points}/></svg></figure>;
 }
 
 function SoldHistory({printingId,language,game}:{printingId?:string;language:'EN'|'ID';game:'onepiece'|'pokemon'}){
@@ -54,7 +55,10 @@ function ActivePrintingListings({printingId,language,game}:{printingId?:string;l
 
 export function CardMarketPanel({printingId,onMarketPrice,printing,disableExternalPrice=false,game='onepiece'}:{printingId?:string;onMarketPrice?:(amountIdr:number|null)=>void;printing?:{language?:string;setCode?:string;printingCode?:string;localCardNumber?:string;variant?:string};disableExternalPrice?:boolean;game?:'onepiece'|'pokemon'}) {
   const [savedHistory,setSavedHistory]=useState<{printingId:string;history:Observation[]}|null>(null);
-  const usesYuyutei=!disableExternalPrice&&printing?.language?.toUpperCase()==='JP';
+  const printingLanguage=printing?.language?.toUpperCase();
+  const usesYuyutei=!disableExternalPrice&&game==='onepiece'&&printingLanguage==='JP';
+  const usesTcgplayer=!disableExternalPrice&&game==='pokemon'&&printingLanguage==='EN';
+  const usesReference=usesYuyutei||usesTcgplayer;
   const history=printingId?(savedHistory?.printingId===printingId?savedHistory.history:undefined):[];
   const [language,setLanguage]=useState<'EN'|'ID'>(useRouteLocale());
   useEffect(()=>{
@@ -64,20 +68,20 @@ export function CardMarketPanel({printingId,onMarketPrice,printing,disableExtern
     window.addEventListener('vivreplay:locale',onLocale);
     return()=>window.removeEventListener('vivreplay:locale',onLocale);
   },[]);
-  useEffect(()=>{if(!printingId){onMarketPrice?.(null);return}if(!usesYuyutei){setSavedHistory({printingId,history:[]});onMarketPrice?.(null);return}let active=true;void fetch(`/api/market/yuyutei?printingId=${encodeURIComponent(printingId)}`).then(async response=>response.ok?await response.json() as {history?:Observation[];jpyToIdrRate?:number}:{history:[]}).then(result=>{if(active){const observations=result.history??[];setSavedHistory({printingId,history:observations});const latest=observations.at(-1);const rate=result.jpyToIdrRate&&Number.isFinite(result.jpyToIdrRate)?result.jpyToIdrRate:110;const normalized=latest?(latest.currency.toUpperCase()==='JPY'?Math.round(latest.amount*rate):latest.currency.toUpperCase()==='IDR'?latest.amount:null):null;onMarketPrice?.(normalized)}},()=>{if(active){setSavedHistory({printingId,history:[]});onMarketPrice?.(null)}});return()=>{active=false};},[printingId,onMarketPrice,usesYuyutei]);
+  useEffect(()=>{if(!printingId){onMarketPrice?.(null);return}if(!usesReference){setSavedHistory({printingId,history:[]});onMarketPrice?.(null);return}let active=true;void fetch(`/api/market/yuyutei?printingId=${encodeURIComponent(printingId)}`).then(async response=>response.ok?await response.json() as {history?:Observation[];jpyToIdrRate?:number;usdToIdrRate?:number}:{history:[]}).then(result=>{if(active){const observations=result.history??[];setSavedHistory({printingId,history:observations});const latest=observations.at(-1);const rate=result.jpyToIdrRate&&Number.isFinite(result.jpyToIdrRate)?result.jpyToIdrRate:110;const usdRate=result.usdToIdrRate&&Number.isFinite(result.usdToIdrRate)?result.usdToIdrRate:PRICECHARTING_USD_TO_IDR_RATE;const currency=latest?.currency.toUpperCase();const normalized=latest?(currency==='JPY'?Math.round(latest.amount*rate):currency==='USD'?Math.round(latest.amount*usdRate):currency==='IDR'?latest.amount:null):null;onMarketPrice?.(normalized)}},()=>{if(active){setSavedHistory({printingId,history:[]});onMarketPrice?.(null)}});return()=>{active=false};},[printingId,onMarketPrice,usesReference]);
   const fallback=usesYuyutei&&printing?priceChartingFallback(printing):undefined;
   const fallbackAmount=fallback?.amount;
   useEffect(()=>{if(history!==undefined&&!history.at(-1)&&fallbackAmount)onMarketPrice?.(Math.round(fallbackAmount*PRICECHARTING_USD_TO_IDR_RATE));},[history,fallbackAmount,onMarketPrice]);
   const benchmark=history?.at(-1);
-  const listingUrl=benchmark?yuyuteiUrl(benchmark):undefined;
+  const listingUrl=benchmark?referenceSourceUrl(benchmark):undefined;
   const id=language==='ID';
   const printingLabel=game==='pokemon'
     ?pokemonPublicReference({setCode:printing?.setCode,printingCode:printing?.printingCode,localCardNumber:printing?.localCardNumber})
     :printing?.printingCode;
   return <section className="card-market-panel" aria-label={id?'Aktivitas pasar kartu':'Card market activity'}>
     <header><span>{id?'Aktivitas pasar':'Market activity'}</span>{printingLabel&&<small className="card-market-printing-meta"><span>{printingLabel}</span>{printing?.variant&&printing.variant!=='Standard'&&<span>{formatPrintingVariant(printing.variant??null,printing.setCode,printing.printingCode)}</span>}</small>}</header>
-    {usesYuyutei&&<div className="card-market-benchmark">
-      <div className="card-market-benchmark-heading"><span>{id?'Harga referensi':'Reference price'}</span><small>Yuyutei</small></div>
+    {usesReference&&<div className="card-market-benchmark">
+      <div className="card-market-benchmark-heading"><span>{id?'Harga referensi':'Reference price'}</span><small>{referenceSourceName(benchmark,usesTcgplayer?'TCGplayer':'Yuyutei')}</small></div>
       {!history?<div className="card-market-price-skeleton" role="status" aria-label={id?'Memuat harga referensi':'Loading reference price'}><i/><i/></div>:benchmark?<><div className="card-market-price"><strong>{money(benchmark.amount,benchmark.currency)}</strong><time dateTime={benchmark.observed_at}>{formatDate(benchmark.observed_at,language)}</time></div><PriceLine history={history} language={language}/>{listingUrl&&<LocalizedAnchor className="card-market-source" href={listingUrl} target="_blank" rel="noopener noreferrer">{id?'Lihat sumber':'Source'}<ArrowSquareOut size={14}/></LocalizedAnchor>}</>:fallback?<><div className="card-market-price"><strong>{money(fallback.amount,fallback.currency)}</strong><span>{id?'Panduan kartu tanpa grading':'Ungraded card guide'}</span></div><LocalizedAnchor className="card-market-source" href={fallback.url} target="_blank" rel="noopener noreferrer">{id?'Lihat sumber':'Source'}<ArrowSquareOut size={14}/></LocalizedAnchor></>:<p>{id?'Belum ada harga untuk cetakan ini.':'No reference price for this printing.'}</p>}
     </div>}
     <div className="card-market-sections"><ActivePrintingListings printingId={printingId} language={language} game={game}/><SoldHistory printingId={printingId} language={language} game={game}/></div>

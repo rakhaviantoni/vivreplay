@@ -269,10 +269,9 @@ export function Vault() {
     });
   }, [data, localVaultItems, loading, gameSlug]);
 
-  const pricingPrintingIds=useMemo(()=>[...new Set(collectionItems.filter(item=>gameSlug==='one-piece'||((item.card as (typeof item.card&{gameSlug?:string})|undefined)?.gameSlug!=='pokemon'&&!/^PK-/i.test(item.card?.code??''))).map(item=>item.printingId))].sort(),[collectionItems,gameSlug]);
+  const pricingPrintingIds=useMemo(()=>[...new Set(collectionItems.map(item=>item.printingId).filter(id=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(String(id??''))))].sort().slice(0,500),[collectionItems]);
   const pricingRequestKey=pricingPrintingIds.join(',');
   useEffect(()=>{
-    if(gameSlug==='pokemon'){setVaultMarketPrices({});setVaultMarketPricesLoading(false);return}
     if(!pricingPrintingIds.length){setVaultMarketPrices({});setVaultMarketPricesLoading(false);return}
     const controller=new AbortController();
     setVaultMarketPrices({});setVaultMarketPricesLoading(true);

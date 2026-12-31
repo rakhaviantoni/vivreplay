@@ -17,7 +17,7 @@ async function loadObservations(ids:string[]):Promise<Observation[]>{
           COUNT(*) OVER(PARTITION BY printing_id) AS observation_count,
           ROW_NUMBER() OVER(PARTITION BY printing_id ORDER BY julianday(observed_at) DESC) AS position
         FROM tcg_price_observations
-        WHERE source='yuyutei' AND source_kind='market_price' AND printing_id IN (${placeholders})
+        WHERE source IN ('yuyutei','tcgplayer') AND source_kind='market_price' AND printing_id IN (${placeholders})
       ) SELECT printing_id,amount,currency,observed_at,observation_count AS observationCount,position FROM ranked WHERE position<=90 ORDER BY printing_id,position`).bind(...chunk).all<Observation>();
       rows.push(...result.results);
     }
@@ -29,7 +29,7 @@ async function loadObservations(ids:string[]):Promise<Observation[]>{
     for(let offset=0;offset<ids.length;offset+=20){
       const chunk=ids.slice(offset,offset+20);
       const groups=await Promise.all(chunk.map(async printingId=>{
-        const {data,count,error}=await db.from('tcg_price_observations').select('amount,currency,observed_at',{count:'exact'}).eq('printing_id',printingId).eq('source','yuyutei').eq('source_kind','market_price').order('observed_at',{ascending:false}).limit(90);
+        const {data,count,error}=await db.from('tcg_price_observations').select('amount,currency,observed_at',{count:'exact'}).eq('printing_id',printingId).in('source',['yuyutei','tcgplayer']).eq('source_kind','market_price').order('observed_at',{ascending:false}).limit(90);
         if(error)throw error;
         return (data??[]).map((row,index)=>({printing_id:printingId,amount:Number(row.amount),currency:String(row.currency),observed_at:String(row.observed_at),observationCount:count??data.length,position:index+1}));
       }));
