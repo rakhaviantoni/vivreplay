@@ -37,8 +37,9 @@ const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 if (apply && dryRun) throw new Error('Choose either --dry-run or --apply, not both.');
 const missingOnly = process.argv.includes('--missing-only');
+const enrichOnly = process.argv.includes('--enrich-only');
 const fullImportApproved = process.env.CARDTELL_APPROVED_FULL_IMPORT === '1' && missingOnly && !selectedTaxonomyId && !mainNumberedOnly;
-if (apply && !fullImportApproved) {
+if (apply && !fullImportApproved && !enrichOnly) {
   if (selectedTaxonomyId !== 60) throw new Error('Production apply requires --taxonomy-id=60 (MA6), or --missing-only with CARDTELL_APPROVED_FULL_IMPORT=1 for the approved full import of cards not yet in D1.');
   if (!mainNumberedOnly) throw new Error('Production MA6 apply requires --main-numbered-only to limit the import to cards 001-130.');
 }
@@ -193,7 +194,7 @@ if (mainNumberedOnly) {
 const allProducts = new Map<number, ProductRecord>();
 for (const result of perSet) for (const product of result.products) allProducts.set(product.id, { product, taxonomy: result.taxonomy });
 const existingCardtellIds = new Set<number>();
-if (missingOnly) {
+if (missingOnly && !enrichOnly) {
   const query = "SELECT DISTINCT json_extract(source_payload,'$.cardtellId') AS id FROM tcg_card_printings WHERE source_kind='cardtell' AND json_extract(source_payload,'$.cardtellId') IS NOT NULL";
   const output = execFileSync('node_modules/.bin/wrangler', [
     'd1', 'execute', d1Name, ...(local ? ['--local', '--persist-to', '.wrangler/state'] : ['--remote']),
@@ -297,6 +298,40 @@ function literal(value: unknown): string {
   return quote(typeof value === 'object' ? JSON.stringify(value) : value);
 }
 
+if (enrichOnly) {
+  if (failures.length) { console.error('Enrichment stopped, incomplete filter responses:', failures.slice(0, 10)); process.exit(2); }
+  const lookup = execFileSync('node_modules/.bin/wrangler', ['d1', 'execute', d1Name, '--remote', '--config', d1Config, '--json', '--command',
+    "SELECT id, json_extract(source_payload,'$.cardtellId') AS cardtellId FROM tcg_card_printings WHERE source_kind='cardtell' AND trim(COALESCE(rarity,''))='' OR (source_kind='cardtell' AND json_extract(source_payload,'$.regulationMark') IS NULL)"],
+    { encoding: 'utf8', maxBuffer: 200 * 1024 * 1024, env: { ...process.env, WRANGLER_LOG_PATH: join(tmpdir(), 'vivreplay-cardtell-enrich.log') } });
+  const rowsByCardtellId = new Map<number, string[]>();
+  for (const row of (JSON.parse(lookup) as Array<{ results?: Array<{ id: string; cardtellId: number | string }> }>).flatMap(result => result.results ?? [])) {
+    const key = Number(row.cardtellId);
+    rowsByCardtellId.set(key, [...(rowsByCardtellId.get(key) ?? []), row.id]);
+  }
+  const statements: string[] = [];
+  for (const [id] of allProducts) {
+    const printingIds = rowsByCardtellId.get(id);
+    if (!printingIds?.length) continue;
+    const rarity = rarityMap.get(id)?.trim();
+    const regulation = regulationMap.get(id)?.trim();
+    const where = `id IN (${printingIds.map(quote).join(',')})`;
+    if (rarity) statements.push(`UPDATE tcg_card_printings SET rarity=${quote(plainText(rarity))} WHERE ${where} AND trim(COALESCE(rarity,''))='';`);
+    if (regulation) statements.push(`UPDATE tcg_card_printings SET source_payload=json_set(COALESCE(source_payload,'{}'),'$.regulationMark',${quote(regulation)}) WHERE ${where} AND json_extract(source_payload,'$.regulationMark') IS NULL;`);
+  }
+  console.log(`Enrichment: ${rowsByCardtellId.size} printings need data, ${statements.length} statements.`);
+  if (!apply || dryRun) { console.log('Preview only. No data was written.'); process.exit(0); }
+  const batchSize = 500;
+  for (let start = 0; start < statements.length; start += batchSize) {
+    const sqlPath = join(tmpdir(), `vivreplay-cardtell-enrich-${Date.now()}.sql`);
+    writeFileSync(sqlPath, statements.slice(start, start + batchSize).join('\n'), { mode: 0o600 });
+    try {
+      execFileSync('node_modules/.bin/wrangler', ['d1', 'execute', d1Name, '--remote', '--config', d1Config, '--file', sqlPath], { stdio: 'ignore', env: { ...process.env, WRANGLER_LOG_PATH: join(tmpdir(), 'vivreplay-cardtell-enrich.log') } });
+    } finally { rmSync(sqlPath, { force: true }); }
+    console.log(`Applied ${Math.min(start + batchSize, statements.length)}/${statements.length} statements.`);
+  }
+  console.log('Enrichment applied.');
+  process.exit(0);
+}
 const gameId = stableId('game:pokemon');
 const setRows = taxonomies.map(taxonomy => ({
   id: stableId(`set:${taxonomy.id}`), game_id: gameId, external_set_id: `cardtell:${taxonomy.id}`,
