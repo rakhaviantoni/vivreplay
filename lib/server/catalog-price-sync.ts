@@ -6,7 +6,9 @@ type State = { job: string; cycle: string; observed_at: string; items: string; c
 type JobResult = { job: string; cycle: string; processed: number; cursor: number; total: number; written: number; done: boolean; error?: string };
 
 const YUYUTEI_ENDPOINT = 'https://api.parse.bot/scraper/1d31f593-ebaf-4791-a047-2c9751946cee/get_all_cards';
-const TCGCSV_POKEMON = 'https://tcgcsv.com/tcgplayer/3';
+const TCGCSV = 'https://tcgcsv.com/tcgplayer';
+// TCGplayer category ids: 3 is Pokémon (English), 85 is Pokémon Japan.
+const POKEMON_CATEGORY = { EN: 3, JP: 85 } as const;
 const USER_AGENT = 'VivrePlay price sync (vivreplay.com)';
 
 export async function stableId(value: string) {
@@ -174,19 +176,19 @@ async function refreshTcgplayerIds(db: Db) {
   await db.prepare(`INSERT OR IGNORE INTO tcg_printing_external_ids (source,external_id,printing_id,variant_type)
     SELECT 'tcgplayer', CAST(j.value AS TEXT), p.id, json_extract(v.value,'$.type')
     FROM tcg_card_printings p, json_each(p.source_payload,'$.variants_detailed') v, json_each(v.value,'$.thirdParty') j
-    WHERE p.language='EN' AND p.source_kind='tcgdex' AND j.key='tcgplayer' AND j.value IS NOT NULL`).run();
+    WHERE p.language IN ('EN','JP') AND p.source_kind='tcgdex' AND j.key='tcgplayer' AND j.value IS NOT NULL`).run();
 }
 
-async function tcgplayerItems(db: Db) {
+async function tcgplayerItems(db: Db, category: number) {
   await refreshTcgplayerIds(db);
-  const body = await fetchJson(`${TCGCSV_POKEMON}/groups`) as { results?: Array<{ groupId?: number }> };
+  const body = await fetchJson(`${TCGCSV}/${category}/groups`) as { results?: Array<{ groupId?: number }> };
   return (body.results ?? []).map(group => String(group.groupId ?? '')).filter(id => /^\d+$/.test(id));
 }
 
-async function processTcgplayer(db: Db, groupIds: string[], observedAt: string) {
+async function processTcgplayer(db: Db, category: number, groupIds: string[], observedAt: string) {
   let written = 0;
   for (const groupId of groupIds) {
-    const body = await fetchJson(`${TCGCSV_POKEMON}/${groupId}/prices`) as { results?: TcgcsvPrice[] };
+    const body = await fetchJson(`${TCGCSV}/${category}/${groupId}/prices`) as { results?: TcgcsvPrice[] };
     const prices = body.results ?? [];
     const productIds = [...new Set(prices.map(price => String(price.productId ?? '')).filter(Boolean))];
     const printingsByProduct = new Map<string, string[]>();
@@ -249,7 +251,10 @@ async function runJob(db: Db, job: Job, now: Date): Promise<JobResult> {
 
 export async function runCatalogPriceSync(db: Db, options: { parseApiKey?: string; now?: Date } = {}) {
   const now = options.now ?? new Date();
-  const jobs: Job[] = [{ name: 'tcgplayer-pokemon-en', perTick: 12, intervalDays: 1, items: tcgplayerItems, process: processTcgplayer }];
+  const jobs: Job[] = [
+    { name: 'tcgplayer-pokemon-en', perTick: 12, intervalDays: 1, items: db => tcgplayerItems(db, POKEMON_CATEGORY.EN), process: (db, items, observedAt) => processTcgplayer(db, POKEMON_CATEGORY.EN, items, observedAt) },
+    { name: 'tcgplayer-pokemon-jp', perTick: 15, intervalDays: 1, items: db => tcgplayerItems(db, POKEMON_CATEGORY.JP), process: (db, items, observedAt) => processTcgplayer(db, POKEMON_CATEGORY.JP, items, observedAt) },
+  ];
   if (options.parseApiKey) {
     const apiKey = options.parseApiKey;
     jobs.push({ name: 'yuyutei-one-piece-jp', perTick: 3, intervalDays: 3, items: yuyuteiItems, process: (db, items, observedAt) => processYuyutei(db, items, observedAt, apiKey) });

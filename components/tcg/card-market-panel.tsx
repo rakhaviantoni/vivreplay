@@ -57,7 +57,7 @@ export function CardMarketPanel({printingId,onMarketPrice,printing,disableExtern
   const [savedHistory,setSavedHistory]=useState<{printingId:string;history:Observation[]}|null>(null);
   const printingLanguage=printing?.language?.toUpperCase();
   const usesYuyutei=!disableExternalPrice&&game==='onepiece'&&printingLanguage==='JP';
-  const usesTcgplayer=!disableExternalPrice&&game==='pokemon'&&printingLanguage==='EN';
+  const usesTcgplayer=!disableExternalPrice&&game==='pokemon'&&(printingLanguage==='EN'||printingLanguage==='JP');
   const usesReference=usesYuyutei||usesTcgplayer;
   const history=printingId?(savedHistory?.printingId===printingId?savedHistory.history:undefined):[];
   const [language,setLanguage]=useState<'EN'|'ID'>(useRouteLocale());
