@@ -38,7 +38,32 @@ const compact = value => words(value).replace(/ /g, '');
 // sometimes appends "Base Set". Strip both so "SWSH01: Sword & Shield Base Set" -> "swordandshield".
 const groupKey = name => compact(String(name).replace(/^EX\s+/i, '').replace(/^[A-Za-z0-9 .]{1,12}(?::| -)\s+/, '').replace(/\bbase set\b/i, ''));
 // TCGdex and TCGplayer name the promo sets differently.
-const setAliases = { bwblackstarpromos: 'blackandwhitepromos', dpblackstarpromos: 'diamondandpearlpromos', xyblackstarpromos: 'xypromos', smblackstarpromos: 'smpromos', swshblackstarpromos: 'swordandshieldpromocards', svblackstarpromos: 'scarletandvioletpromocards', hgssblackstarpromos: 'hgsspromos', nintendoblackstarpromos: 'nintendopromos', wizardsblackstarpromos: 'wizardsblackstarpromos' };
+const setAliases = {
+  bwblackstarpromos: 'blackandwhitepromos',
+  dpblackstarpromos: 'diamondandpearlpromos',
+  xyblackstarpromos: 'xypromos',
+  smblackstarpromos: 'smpromos',
+  swshblackstarpromos: 'swordandshieldpromocards',
+  svblackstarpromos: 'scarletandvioletpromocards',
+  svpblackstarpromos: 'scarletandvioletpromocards',
+  mepblackstarpromos: 'megaevolutionpromo',
+  hgssblackstarpromos: 'hgsspromos',
+  nintendoblackstarpromos: 'nintendopromos',
+  wizardsblackstarpromos: 'wizardsblackstarpromos',
+  sunandmoon: 'sm',
+  '30thclassiccollection': '30thcelebrationclassiccollection',
+  pokemonrumble: 'rumble',
+  hstrainerkitgyarados: 'hgsstrainerkitgyaradosandraichu',
+  xytrainerkitbisharp: 'xytrainerkitbisharpandwigglytuff',
+  xytrainerkitlatias: 'xytrainerkitlatiasandlatios',
+  xytrainerkitlatios: 'xytrainerkitlatiasandlatios',
+  xytrainerkitnoivern: 'xytrainerkitsylveonandnoivern',
+  xytrainerkitsylveon: 'xytrainerkitsylveonandnoivern',
+  xytrainerkitpikachulibre: 'xytrainerkitpikachulibreandsuicune',
+  xytrainerkitsuicune: 'xytrainerkitpikachulibreandsuicune',
+  xytrainerkitwigglytuff: 'xytrainerkitbisharpandwigglytuff',
+  hiddenfatesshinyvault: 'shinyvault',
+};
 const setKey = name => compact(String(name).replace(/\bbase set\b/i, ''));
 // "025/165" -> "25", "TG05" -> "TG5", "SV049" -> "SV49"
 const numberKey = value => {

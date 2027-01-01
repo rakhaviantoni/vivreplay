@@ -9,7 +9,7 @@ mkdirSync(dirname(output), { recursive: true });
 
 console.log('Querying catalog printings from D1 database...');
 
-const query = `
+const baseQuery = `
   SELECT 
     p.id,
     i.code,
@@ -31,16 +31,8 @@ const query = `
   JOIN tcg_games g ON g.id = i.game_id
   LEFT JOIN tcg_card_localizations l ON l.identity_id = i.id AND l.language = p.language
   WHERE p.card_image_url IS NOT NULL AND p.card_image_url != ''
-  ORDER BY g.slug, p.set_code, p.printing_code;
+  ORDER BY g.slug, p.set_code, p.printing_code, p.id
 `;
-
-const result = execFileSync('npx', [
-  'wrangler', 'd1', 'execute', 'DB',
-  '--config', 'wrangler.migrations.json',
-  '--remote',
-  '--json',
-  '--command', query
-], { encoding: 'utf8', maxBuffer: 100 * 1024 * 1024 });
 
 interface ScannerExportRow {
   id: string;
@@ -57,8 +49,21 @@ interface ScannerExportRow {
   sourcePayload?: string | null;
 }
 
-const parsed = JSON.parse(result) as Array<{ results: Array<ScannerExportRow> }>;
-const cards = parsed[0]?.results ?? [];
+const pageSize = 10000;
+const cards: ScannerExportRow[] = [];
+for (let offset = 0; ; offset += pageSize) {
+  const result = execFileSync('npx', [
+    'wrangler', 'd1', 'execute', 'DB',
+    '--config', 'wrangler.migrations.json',
+    '--remote',
+    '--json',
+    '--command', `${baseQuery} LIMIT ${pageSize} OFFSET ${offset};`,
+  ], { encoding: 'utf8', maxBuffer: 100 * 1024 * 1024 });
+  const parsed = JSON.parse(result) as Array<{ results: Array<ScannerExportRow> }>;
+  const batch = parsed[0]?.results ?? [];
+  cards.push(...batch);
+  if (batch.length < pageSize) break;
+}
 
 console.log(`Found ${cards.length} cards with images. Sanitizing card numbers...`);
 
