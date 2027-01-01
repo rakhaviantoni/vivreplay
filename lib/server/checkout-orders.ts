@@ -5,6 +5,7 @@ import {activateListingBoost} from '@/lib/server/listing-boosts';
 import {addCredits} from '@/lib/server/credits';
 import {applyCheckoutPromoOnFulfillment,applyTopupPromoOnFulfillment} from '@/lib/server/credit-promos';
 import {sendMarketEmail} from '@/lib/server/market-notifications';
+import {ensureAuctionSchema} from '@/lib/server/auctions';
 
 type FulfillableOrder={id:string;kind:string;buyerId:string;sellerId:string|null;listingId:string|null;items:string;details:string;subtotal:number;currency?:string|null;paymentId:string|null};
 
@@ -91,6 +92,7 @@ export async function fulfillCheckoutOrder(database:ReturnType<typeof db>,order:
 
   let selected:Array<{instanceId?:string;printingId:string;quantity:number;unitAmount?:number;condition?:string;listingId?:string}>;
   try{selected=JSON.parse(order.items) as typeof selected}catch{throw new HttpError(500,'The selected cards could not be loaded.');}
+  await ensureAuctionSchema(database);
   const statements=[
     database.prepare("UPDATE checkout_orders SET status='PROCESSING',details=json_set(details,'$.fulfillmentClaim',?),updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='PENDING_PAYMENT' AND payment_id=?").bind(claim,order.id,order.paymentId),
   ];

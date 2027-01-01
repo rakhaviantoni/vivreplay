@@ -13,6 +13,7 @@
     "dev:production-data": "node scripts/run-production-data-dev.mjs",
     "build": "node scripts/run-framework.mjs build",
     "a11y": "playwright test --config=playwright.config.ts",
+    "e2e": "playwright test --config=playwright.e2e.config.ts",
     "start:a11y": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config dist/server/wrangler.json --local --persist-to .wrangler/a11y-state --ip 127.0.0.1 --inspector-port 0 --compatibility-date 2026-05-22",
     "deploy:production": "npm run build && node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js deploy --config dist/server/wrangler.json",
     "deploy:staging": "node --import ./scripts/sites-env.mjs ./scripts/deploy-staging.mjs",

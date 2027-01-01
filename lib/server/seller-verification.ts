@@ -15,13 +15,13 @@ export function sellerVerifiedSql(userIdExpr: string): string {
     EXISTS(SELECT 1 FROM seller_social_connections sc WHERE sc.seller_id = ${userIdExpr})
     OR EXISTS(SELECT 1 FROM seller_payout_accounts spa WHERE spa.owner_id = ${userIdExpr} AND spa.bank_verified = 1)
     OR EXISTS(SELECT 1 FROM profiles vp WHERE vp.id = ${userIdExpr} AND vp.bank_verified_at IS NOT NULL)
-    OR EXISTS(SELECT 1 FROM market_partner_requests mpr WHERE mpr.user_id = ${userIdExpr} AND mpr.status = 'APPROVED')
+    OR EXISTS(SELECT 1 FROM market_partner_requests mpr WHERE mpr.profile_id = ${userIdExpr} AND mpr.status = 'APPROVED')
     OR (
       SELECT COUNT(*) FROM checkout_orders co
       WHERE co.seller_id = ${userIdExpr}
         AND co.kind = 'MARKET'
         AND co.status IN ('RECEIVED', 'COMPLETED', 'FULFILLED')
-        AND (co.dispute_status IS NULL OR co.dispute_status = 'RESOLVED')
+        AND NOT EXISTS(SELECT 1 FROM market_disputes md WHERE md.order_id = co.id AND md.status != 'RESOLVED')
     ) >= 5
   )`;
 }
@@ -39,13 +39,13 @@ export async function getSellerVerificationSummary(database: D1Database, userId:
           EXISTS(SELECT 1 FROM seller_payout_accounts spa WHERE spa.owner_id = ? AND spa.bank_verified = 1)
           OR EXISTS(SELECT 1 FROM profiles vp WHERE vp.id = ? AND vp.bank_verified_at IS NOT NULL)
         ) AS bank,
-        EXISTS(SELECT 1 FROM market_partner_requests mpr WHERE mpr.user_id = ? AND mpr.status = 'APPROVED') AS partner,
+        EXISTS(SELECT 1 FROM market_partner_requests mpr WHERE mpr.profile_id = ? AND mpr.status = 'APPROVED') AS partner,
         (
           SELECT COUNT(*) FROM checkout_orders co
           WHERE co.seller_id = ?
             AND co.kind = 'MARKET'
             AND co.status IN ('RECEIVED', 'COMPLETED', 'FULFILLED')
-            AND (co.dispute_status IS NULL OR co.dispute_status = 'RESOLVED')
+            AND NOT EXISTS(SELECT 1 FROM market_disputes md WHERE md.order_id = co.id AND md.status != 'RESOLVED')
         ) AS completedSales`,
     )
     .bind(userId, userId, userId, userId, userId)
