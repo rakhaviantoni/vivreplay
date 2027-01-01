@@ -60,6 +60,10 @@ function createOutboundMock() {
         return json({ success: true, areas: [{ id: 'IDNP6IDNC147IDND1001', name: 'Jakarta Pusat, 10110', postal_code: 10110 }] });
       }
       if (url.pathname === '/v1/rates/couriers') {
+        const reqText = request.text ? await request.text() : '';
+        if (reqText.includes('"origin_area_id"') && reqText.includes('RETRY_AREA')) {
+          return json({ success: false, code: 40001001, error: 'Area ID mismatch' }, 400);
+        }
         return json({
           success: true,
           pricing: [
@@ -71,7 +75,20 @@ function createOutboundMock() {
               company: 'jnt',
               type: 'ez',
               price: 15000,
+              insurance_fee: 5000,
               duration: '1-2 days',
+              available_collection_method: ['pickup'],
+            },
+            {
+              courier_name: 'J&T Cargo',
+              courier_code: 'jntcargo',
+              courier_service_name: 'Cargo',
+              courier_service_code: 'cargo',
+              company: 'jntcargo',
+              type: 'cargo',
+              price: 45000,
+              insurance_fee: 5000,
+              duration: '2-4 days',
               available_collection_method: ['pickup'],
             },
           ],
@@ -89,9 +106,10 @@ function createOutboundMock() {
         return json({ id: 'draft-1' });
       }
       if (url.pathname === '/v1/draft_orders/draft-1/confirm') {
+        const suffix = crypto.randomUUID().slice(0, 8);
         return json({
-          id: 'order-1',
-          courier: { tracking_id: 'track-1', waybill_id: 'wb-1', link: 'https://jnt.co.id/track' },
+          id: `bs-order-${suffix}`,
+          courier: { tracking_id: `track-${suffix}`, waybill_id: `wb-${suffix}`, link: 'https://jnt.co.id/track' },
         });
       }
       if (url.pathname.startsWith('/v1/trackings/')) {
@@ -239,7 +257,7 @@ test.describe('Market E2E Flows (wrangler + mockFetch)', () => {
       addressLine: 'Jl. Jenderal Sudirman No. 1',
       city: 'Jakarta Pusat',
       postalCode: '10110',
-      shippingMethods: ['jnt'],
+      shippingMethods: ['jnt', 'jntcargo'],
     };
     for (const ctx of [sellerApi, buyerApi, secondBuyerApi]) {
       const r = await ctx.post('/api/shipping/origin', { data: originPayload });
@@ -531,16 +549,17 @@ test.describe('Market E2E Flows (wrangler + mockFetch)', () => {
     expect(shipRes.ok(), `biteship ship failed: ${await shipRes.text()}`).toBeTruthy();
 
     // Biteship webhooks: picked -> dispatched_at set; delivered -> delivered_at set
+    const bsOrderId = queryD1<{ biteship_order_id: string }>(`SELECT biteship_order_id FROM checkout_orders WHERE id='${orderId}'`)[0]!.biteship_order_id;
     const whHeaders = { 'x-vivreplay-webhook-secret': BITESHIP_WEBHOOK_SECRET };
     const pickedRes = await sellerApi.post('/api/shipping/biteship/webhook', {
-      data: { event: 'order.status', status: 'picked', order_id: 'order-1' },
+      data: { event: 'order.status', status: 'picked', order_id: bsOrderId },
       headers: whHeaders,
     });
     expect(pickedRes.ok()).toBeTruthy();
     expect(queryD1<{ dispatched_at: string | null }>(`SELECT dispatched_at FROM checkout_orders WHERE id='${orderId}'`)[0]?.dispatched_at).toBeTruthy();
 
     const deliveredRes = await sellerApi.post('/api/shipping/biteship/webhook', {
-      data: { event: 'order.status', status: 'delivered', order_id: 'order-1' },
+      data: { event: 'order.status', status: 'delivered', order_id: bsOrderId },
       headers: whHeaders,
     });
     expect(deliveredRes.ok()).toBeTruthy();
@@ -770,5 +789,147 @@ test.describe('Market E2E Flows (wrangler + mockFetch)', () => {
     });
     expect(cronRes.ok(), `cron failed: ${await cronRes.text()}`).toBeTruthy();
     expect(queryD1<{ status: string }>(`SELECT status FROM checkout_orders WHERE id='${wtbOrderId}'`)[0]?.status).toBe('EXPIRED');
+  });
+
+  test('Shipping edge cases (40001001 retry, rebook after courier_not_found, 48h cron) & Pro FIXED anti-snipe', async () => {
+    // 1. Biteship 40001001 retry without area_id + jntcargo mandatory insurance
+    const printingId = crypto.randomUUID();
+    const vaultRes = await sellerApi.post('/api/collection', {
+      data: {
+        printingId,
+        quantity: 2,
+        condition: 'NM',
+        type: 'RAW',
+        provider: null,
+        grade: null,
+        certification: null,
+        visibility: 'public',
+        acquisitionAmount: 50000,
+        currency: 'IDR',
+        catalogCard: {
+          code: 'OP09-003',
+          name: 'Nami',
+          color: 'Yellow',
+          type: 'Character',
+          cost: 3,
+          power: 5000,
+          effect: 'Blocker',
+          language: 'EN',
+          setCode: 'OP09',
+          printingCode: 'OP09-003',
+          rarity: 'SR',
+          variant: 'Standard',
+          gameSlug: 'one-piece',
+        },
+      },
+    });
+    expect(vaultRes.ok()).toBeTruthy();
+    const { id: instanceId } = (await vaultRes.json()) as { id: string };
+
+    const listRes = await sellerApi.post('/api/listings', {
+      data: {
+        instanceId,
+        title: 'OP09-003 Nami Edge Cases',
+        amount: 100000,
+        currency: 'IDR',
+        quantity: 1,
+        city: 'Jakarta Pusat',
+        type: 'WTS',
+        items: [{ instanceId, printingId, quantity: 1, unitAmount: 100000, condition: 'NM' }],
+      },
+    });
+    expect(listRes.ok()).toBeTruthy();
+    const { id: listingId } = (await listRes.json()) as { id: string };
+
+    // Set origin area_id to RETRY_AREA so first Biteship /rates/couriers returns 40001001, triggering retry without area_id
+    runD1Sql(`UPDATE seller_shipping_origins SET area_id = 'RETRY_AREA' WHERE owner_id = '${sellerProfileId}'`);
+    const quoteRes = await buyerApi.post('/api/shipping/quotes', {
+      data: { listingId, items: [{ printingId, quantity: 1 }] },
+    });
+    expect(quoteRes.ok(), `quotes retry failed: ${await quoteRes.text()}`).toBeTruthy();
+    const quotes = (await quoteRes.json()) as { pricing?: Array<{ courier_code: string; insuranceFee?: number; insuranceMandatory?: boolean }> };
+    expect(quotes.pricing?.some((p) => p.courier_code === 'jnt' && p.insuranceFee === 5000 && p.insuranceMandatory === false)).toBeTruthy();
+    runD1Sql(`UPDATE seller_shipping_origins SET area_id = NULL WHERE owner_id = '${sellerProfileId}'`);
+
+    // Direct checkout -> PAID -> Biteship ship -> courier_not_found -> rebook (shippingAttempts grows)
+    const coRes = await buyerApi.post('/api/checkout/market', {
+      data: {
+        listingId,
+        items: [{ printingId, quantity: 1 }],
+        paymentMethod: 'qris',
+        paymentChannel: 'QRIS',
+        courierName: 'J&T',
+        courierServiceName: 'EZ',
+        courierCode: 'jnt',
+        courierServiceCode: 'ez',
+        courierType: 'ez',
+      },
+    });
+    expect(coRes.ok()).toBeTruthy();
+    const { id: orderId, total: amount } = (await coRes.json()) as { id: string; total: number };
+    await buyerApi.post(`/api/checkout/order/${orderId}/instrument`, { data: { paymentMethod: 'qris', paymentChannel: 'QRIS' } });
+    const payinId = queryD1<{ payment_id: string }>(`SELECT payment_id FROM checkout_orders WHERE id='${orderId}'`)[0]!.payment_id;
+    const ts = new Date().toISOString();
+    const body = JSON.stringify({ data: { id: payinId, referenceCode: orderId, status: 'SUCCESS', paymentAmount: amount } });
+    await buyerApi.post('/api/checkout/xenith/callback', {
+      data: body,
+      headers: { 'content-type': 'application/json', 'x-xenith-signature': signXenithWebhook(body, ts), 'x-xenith-timestamp': ts },
+    });
+
+    const ship1 = await sellerApi.post(`/api/checkout/order/${orderId}/shipment`, {
+      data: { shippingMethod: 'biteship', collectionMethod: 'pickup' },
+    });
+    expect(ship1.ok()).toBeTruthy();
+
+    // courier_not_found webhook reverts SHIPPED -> PAID
+    const bsOrderId5 = queryD1<{ biteship_order_id: string }>(`SELECT biteship_order_id FROM checkout_orders WHERE id='${orderId}'`)[0]!.biteship_order_id;
+    const cnfRes = await sellerApi.post('/api/shipping/biteship/webhook', {
+      data: { event: 'order.status', status: 'courier_not_found', order_id: bsOrderId5 },
+      headers: { 'x-vivreplay-webhook-secret': BITESHIP_WEBHOOK_SECRET },
+    });
+    expect(cnfRes.ok()).toBeTruthy();
+    expect(queryD1<{ status: string }>(`SELECT status FROM checkout_orders WHERE id='${orderId}'`)[0]?.status).toBe('PAID');
+
+    // Seller rebooks -> SHIPPED + shippingAttempts grows
+    const ship2 = await sellerApi.post(`/api/checkout/order/${orderId}/shipment`, {
+      data: { shippingMethod: 'biteship', collectionMethod: 'pickup' },
+    });
+    expect(ship2.ok(), `rebook failed: ${await ship2.text()}`).toBeTruthy();
+    const detailsAfterRebook = JSON.parse(queryD1<{ details: string }>(`SELECT details FROM checkout_orders WHERE id='${orderId}'`)[0]!.details) as { shippingAttempts?: unknown[] };
+    expect((detailsAfterRebook.shippingAttempts ?? []).length).toBeGreaterThanOrEqual(1);
+
+    // Cron 48h auto-complete: newer than 48h stays SHIPPED; older than 48h auto-completes to RECEIVED
+    runD1Sql(`UPDATE checkout_orders SET delivered_at = datetime('now', '-2 hours') WHERE id = '${orderId}'`);
+    await sellerApi.post('/api/cron/market-orders', { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+    expect(queryD1<{ status: string }>(`SELECT status FROM checkout_orders WHERE id='${orderId}'`)[0]?.status).toBe('SHIPPED');
+
+    runD1Sql(`UPDATE checkout_orders SET delivered_at = datetime('now', '-49 hours') WHERE id = '${orderId}'`);
+    await sellerApi.post('/api/cron/market-orders', { headers: { authorization: `Bearer ${CRON_SECRET}` } });
+    expect(queryD1<{ status: string }>(`SELECT status FROM checkout_orders WHERE id='${orderId}'`)[0]?.status).toBe('RECEIVED');
+
+    // 2. Pro seller FIXED auction anti-snipe: bid in last 60s extends ends_at by 2 min
+    runD1Sql(`UPDATE profiles SET tier = 'pro' WHERE id = '${sellerProfileId}'`);
+    const snipeWta = await sellerApi.post('/api/listings', {
+      data: {
+        instanceId,
+        title: 'OP09-003 Anti-Snipe WTA',
+        amount: 50000,
+        currency: 'IDR',
+        quantity: 1,
+        city: 'Jakarta Pusat',
+        type: 'WTA',
+        items: [{ instanceId, printingId, quantity: 1, unitAmount: 50000, condition: 'NM' }],
+        auction: { startingBid: 50000, minIncrement: 10000, durationMode: 'FIXED' },
+      },
+    });
+    expect(snipeWta.ok(), `snipe WTA create failed: ${await snipeWta.text()}`).toBeTruthy();
+    const { id: snipeWtaId } = (await snipeWta.json()) as { id: string };
+
+    const nearEndIso = new Date(Date.now() + 30_000).toISOString();
+    runD1Sql(`UPDATE market_auctions SET ends_at = '${nearEndIso}' WHERE listing_id = '${snipeWtaId}'`);
+    const snipeBid = await buyerApi.post(`/api/auctions/${snipeWtaId}/bid`, { data: { amount: 50000 } });
+    expect(snipeBid.ok(), `snipe bid failed: ${await snipeBid.text()}`).toBeTruthy();
+    const extendedEndsAt = queryD1<{ ends_at: string }>(`SELECT ends_at FROM market_auctions WHERE listing_id='${snipeWtaId}'`)[0]!.ends_at;
+    expect(Date.parse(extendedEndsAt)).toBeGreaterThan(Date.now() + 60_000);
   });
 });
