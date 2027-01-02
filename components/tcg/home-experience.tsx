@@ -3,6 +3,8 @@
 import {useRouteLocale} from '@/components/locale-provider';
 import Link from '@/components/ui/localized-link';
 import {useEffect, useRef, useState} from 'react';
+import gsap from 'gsap';
+import {ScrollTrigger} from 'gsap/ScrollTrigger';
 import {ArrowUpRightIcon as ArrowUpRight, SealCheckIcon as BadgeCheck, PlayCircleIcon as CirclePlay, StackIcon as Layers3, BooksIcon as Library, PauseIcon as Pause, PlayIcon as Play, ShoppingBagIcon as ShoppingBag, SwordIcon as Swords} from '@phosphor-icons/react';
 import {CardArt} from './card-art';
 import {DepthCarousel} from './depth-carousel';
@@ -56,6 +58,7 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
   const [pokemonLanguage,setPokemonLanguage]=useState<PokemonCardLanguage>('EN');
   const {data:account}=useAccount();
   const heroRef=useRef<HTMLElement>(null);
+  const mainRef=useRef<HTMLElement>(null);
   useEffect(()=>{let active=true;
     const catalogUrl=pokemon?`/api/cards/catalog?game=pokemon&language=${pokemonLanguage}&limit=500`:'/api/cards/catalog?language=EN&limit=500';
     const loadFeatured=async()=>{const response=await fetch(catalogUrl,{cache:'force-cache'});const rows=response.ok?(await response.json() as {cards:Row[]}).cards:[];if(!active)return;
@@ -71,7 +74,83 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
     return()=>window.removeEventListener('vivreplay:locale',onLocale);
   },[routeLocale]);
   useEffect(()=>{let active=true;void preferredPokemonCardLanguage(String((account as {profile?:{locale?:string}}|null)?.profile?.locale??'')).then(value=>{if(active)setPokemonLanguage(value)});return()=>{active=false}},[account]);
-  useEffect(()=>{const sections=document.querySelectorAll<HTMLElement>('.home-reveal');const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add('is-visible');observer.unobserve(entry.target)}}),{threshold:.16});sections.forEach(section=>observer.observe(section));return()=>observer.disconnect()},[]);
+  useEffect(()=>{
+    const root=mainRef.current;
+    if(!root)return;
+    const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const sections=Array.from(root.querySelectorAll<HTMLElement>('.home-reveal'));
+    if(reducedMotion||motionPaused){
+      sections.forEach(section=>{
+        section.classList.add('is-visible');
+        section.style.opacity='1';
+        section.style.transform='none';
+      });
+      return;
+    }
+    gsap.registerPlugin(ScrollTrigger);
+    const ctx=gsap.context(()=>{
+      if(heroRef.current){
+        gsap.from('.home-hero-copy > *',{
+          y:18,
+          opacity:0,
+          duration:0.65,
+          stagger:0.08,
+          ease:'power3.out',
+          clearProps:'transform,opacity',
+        });
+        const heroMapImg=heroRef.current.querySelector('.home-hero-map img');
+        if(heroMapImg){
+          gsap.to(heroMapImg,{
+            yPercent:10,
+            ease:'none',
+            scrollTrigger:{trigger:heroRef.current,start:'top top',end:'bottom top',scrub:0.85},
+          });
+        }
+        gsap.to('.hero-duel-left',{
+          y:-22,
+          ease:'none',
+          scrollTrigger:{trigger:heroRef.current,start:'top top',end:'bottom top',scrub:0.85},
+        });
+        gsap.to('.hero-duel-right',{
+          y:-14,
+          ease:'none',
+          scrollTrigger:{trigger:heroRef.current,start:'top top',end:'bottom top',scrub:0.85},
+        });
+      }
+      sections.forEach(section=>{
+        section.classList.add('is-visible');
+        gsap.fromTo(
+          section,
+          {y:26,opacity:0},
+          {
+            y:0,
+            opacity:1,
+            duration:0.72,
+            ease:'power3.out',
+            clearProps:'transform,opacity',
+            scrollTrigger:{trigger:section,start:'top 86%',once:true},
+          },
+        );
+        const staggerTargets=section.querySelectorAll('.utility-links > a, .market-board > div, .set-release-grid > .set-release');
+        if(staggerTargets.length){
+          gsap.fromTo(
+            staggerTargets,
+            {y:18,opacity:0},
+            {
+              y:0,
+              opacity:1,
+              duration:0.56,
+              stagger:0.08,
+              ease:'power3.out',
+              clearProps:'transform,opacity',
+              scrollTrigger:{trigger:section,start:'top 84%',once:true},
+            },
+          );
+        }
+      });
+    },mainRef);
+    return()=>ctx.revert();
+  },[game,motionPaused]);
   const onePieceCopy=language==='ID'?{
     heroEyebrow:'ONE PIECE CARD GAME',
     title:<>Kenali kartunya.<br/><em>Menangkan pertandingannya.</em></>,
@@ -149,7 +228,7 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
   const setsHref=localize(pokemon?'/pokemon/sets':'/sets');
   const marketHref=localize(pokemon?'/market?game=pokemon':'/market');
   const vaultHref=localize(pokemon?'/vault?game=pokemon':'/vault');
-  return <main className={`home-page${pokemon?' is-pokemon':''}`}>
+  return <main ref={mainRef} className={`home-page${pokemon?' is-pokemon':''}`}>
     <section ref={heroRef} className={`home-hero ${motionPaused?'motion-paused':''}`} onPointerMove={moveHero} onPointerLeave={resetHero}>
       {!pokemon&&<picture className="home-hero-map"><source media="(max-width: 700px)" srcSet="/assets/one-piece-header-bg-mobile.webp"/><img src="/assets/one-piece-header-bg.webp" alt="" width="1920" height="1400" fetchPriority="high" decoding="async"/></picture>}
       <div className="hero-printings hero-duel hero-duel-left" aria-label={copy.leftName}>{leaders[2]&&<Link href={cardHref(leaders[2])} className="hero-card hero-card-0"><CardArt card={leaders[2]} imageWidth={360}/><small>{pokemon?leaders[2].name:leaders[2].code}</small></Link>}{leaders[3]&&<Link href={cardHref(leaders[3])} className="hero-card hero-card-2"><CardArt card={leaders[3]} imageWidth={360}/><small>{pokemon?leaders[3].name:leaders[3].code}</small></Link>}{!heroCardsReady&&<div className="hero-card-skeletons" aria-hidden="true"><i/><i/></div>}<Link href={pokemon?libraryHref:localize('/meta')} className="hero-matchup"><span>{copy.leftName}</span><ArrowUpRight size={17}/></Link></div>

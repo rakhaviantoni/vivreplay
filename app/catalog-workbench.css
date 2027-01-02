@@ -152,8 +152,7 @@ body { font-family:var(--game-font); }
 .hero-motion-toggle { position:absolute; right:0; bottom:0; z-index:7; display:inline-flex; align-items:center; gap:7px; min-height:32px; padding:0 10px; border:1px solid #a98a541f; border-radius:16px; background:#fff8edb8; color:#635139; font:700 10px var(--game-font,Arial,sans-serif); backdrop-filter:blur(8px); }
 .hero-motion-toggle:hover { border-color:#bd8530; color:#7a4c0d; }
 .motion-paused .hero-card .tcg-card { animation-play-state:paused; }
-.home-reveal { opacity:0; transform:translateY(20px); transition:opacity .55s ease,transform .55s cubic-bezier(.2,.75,.25,1); }
-.home-reveal.is-visible { opacity:1; transform:none; }
+.home-reveal { opacity:1; transform:none; }
 @keyframes hero-card-settle { from { opacity:0; transform:translateY(25px) scale(.9); } to { opacity:1; transform:translateY(0) scale(1); } }
 @keyframes hero-card-breathe { 0%,100% { translate:0 0; } 50% { translate:0 -4px; } }
 
@@ -1816,6 +1815,8 @@ html[data-theme='dark'] .quests-mark:hover{border-color:#d7a73c;background:#1931
   background:var(--vp-surface,#fffaf0)!important;
   color:var(--vp-ink,#2b2319)!important;
 }
+.quests-dialog [data-slot='dialog-header']{padding-right:38px;text-align:left}
+.quests-dialog [data-slot='dialog-close']{top:14px;right:14px;display:grid;place-items:center;width:36px;height:36px;border-radius:9px}
 html[data-theme='dark'] .quests-dialog[data-slot='dialog-content']{
   border-color:#2c4755!important;
   background:#0d1e26!important;
