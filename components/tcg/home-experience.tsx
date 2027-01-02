@@ -62,39 +62,52 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
   const heroRef=useRef<HTMLElement>(null);
   const mainRef=useRef<HTMLElement>(null);
   const preloaderRef=useRef<HTMLDivElement>(null);
-  const preloaderMarkRef=useRef<HTMLDivElement>(null);
-  const preloaderBarRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{
     const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const storageKey=`vivreplay:home-preloader:${pokemon?'pokemon':'one-piece'}`;
     let seen=false;
-    try{seen=window.sessionStorage.getItem('vivreplay:home-preloader')==='1'}catch{}
+    try{seen=window.sessionStorage.getItem(storageKey)==='1'}catch{}
     if(reduced||seen){
       setPreloaderDone(true);
       return;
     }
-    try{window.sessionStorage.setItem('vivreplay:home-preloader','1')}catch{}
     const loader=preloaderRef.current;
-    const mark=preloaderMarkRef.current;
-    const bar=preloaderBarRef.current;
-    if(!loader||!mark||!bar){
+    if(!loader){
       setPreloaderDone(true);
       return;
     }
-    const safety=window.setTimeout(()=>setPreloaderDone(true),2000);
-    const tl=gsap.timeline({
-      onComplete:()=>{
-        window.clearTimeout(safety);
-        setPreloaderDone(true);
-      },
-    });
-    tl.fromTo(mark,{y:10,opacity:0},{y:0,opacity:1,duration:0.36,ease:'power3.out'})
-      .fromTo(bar,{scaleX:0},{scaleX:1,duration:0.68,ease:'power3.inOut'},0.06)
-      .to(loader,{yPercent:-100,duration:0.68,ease:'power4.inOut'},'+=0.08');
+    const finish=()=>{
+      try{window.sessionStorage.setItem(storageKey,'1')}catch{}
+      setPreloaderDone(true);
+    };
+    const safety=window.setTimeout(finish,3200);
+    const ctx=gsap.context(()=>{
+      const tl=gsap.timeline({onComplete:()=>{window.clearTimeout(safety);finish()}});
+      if(pokemon){
+        // Ball drop, three-beat shake, then the shell opens along its centre band.
+        gsap.set('.home-preloader-half-top',{yPercent:0});
+        gsap.set('.home-preloader-half-bottom',{yPercent:0});
+        tl.fromTo('.home-preloader-ring',{y:-140,opacity:0},{y:0,opacity:1,duration:0.62,ease:'bounce.out'})
+          .to('.home-preloader-ring',{keyframes:[{rotate:-14},{rotate:12},{rotate:-9},{rotate:6},{rotate:0}],duration:0.7,ease:'power1.inOut'},'+=0.05')
+          .fromTo('.home-preloader-mark',{scale:1},{scale:1.18,duration:0.18,ease:'power2.out',yoyo:true,repeat:1},'-=0.12')
+          .to('.home-preloader-ring',{scale:1.6,opacity:0,duration:0.42,ease:'power3.in'},'+=0.04')
+          .to('.home-preloader-band',{scaleY:0,duration:0.3,ease:'power3.in'},'<')
+          .to('.home-preloader-half-top',{yPercent:-101,duration:0.7,ease:'power4.inOut'},'<0.1')
+          .to('.home-preloader-half-bottom',{yPercent:101,duration:0.7,ease:'power4.inOut'},'<');
+      }else{
+        // The compass needle swings and settles, a route is charted, then the chart lifts away.
+        tl.fromTo('.home-preloader-mark',{rotate:-220,scale:0.7,opacity:0},{rotate:0,scale:1,opacity:1,duration:1.05,ease:'elastic.out(1,0.5)'})
+          .fromTo('.home-preloader-word',{y:12,opacity:0},{y:0,opacity:1,duration:0.42,ease:'power3.out'},0.35)
+          .fromTo('.home-preloader-route path',{strokeDashoffset:1},{strokeDashoffset:0,duration:0.85,ease:'power2.inOut'},0.3)
+          .fromTo('.home-preloader-route circle',{scale:0,opacity:0,transformOrigin:'50% 50%'},{scale:1,opacity:1,duration:0.28,ease:'back.out(2.2)'},'-=0.1')
+          .to(loader,{yPercent:-100,duration:0.7,ease:'power4.inOut'},'+=0.14');
+      }
+    },loader);
     return()=>{
       window.clearTimeout(safety);
-      tl.kill();
+      ctx.revert();
     };
-  },[]);
+  },[pokemon]);
   useEffect(()=>{let active=true;
     const catalogUrl=pokemon?`/api/cards/catalog?game=pokemon&language=${pokemonLanguage}&limit=500`:'/api/cards/catalog?language=EN&limit=500';
     const loadFeatured=async()=>{const response=await fetch(catalogUrl,{cache:'force-cache'});const rows=response.ok?(await response.json() as {cards:Row[]}).cards:[];if(!active)return;
@@ -265,7 +278,9 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
   const marketHref=localize(pokemon?'/market?game=pokemon':'/market');
   const vaultHref=localize(pokemon?'/vault?game=pokemon':'/vault');
   return <main ref={mainRef} className={`home-page${pokemon?' is-pokemon':''}`}>
-    {!preloaderDone&&<div ref={preloaderRef} className="home-preloader" data-preloader aria-hidden="true"><div className="home-preloader-inner"><div ref={preloaderMarkRef} className="home-preloader-brand"><VivreMark size={36}/><span>VivrePlay</span></div><div className="home-preloader-track"><div ref={preloaderBarRef} className="home-preloader-bar" data-preloader-bar/></div></div></div>}
+    {!preloaderDone&&(pokemon
+      ?<div ref={preloaderRef} className="home-preloader is-pokemon" data-preloader aria-hidden="true"><div className="home-preloader-half home-preloader-half-top"/><div className="home-preloader-half home-preloader-half-bottom"/><div className="home-preloader-band"/><div className="home-preloader-ring"><span className="home-preloader-mark"><VivreMark size={34}/></span></div></div>
+      :<div ref={preloaderRef} className="home-preloader is-one-piece" data-preloader aria-hidden="true"><div className="home-preloader-inner"><span className="home-preloader-mark"><VivreMark size={64}/></span><span className="home-preloader-word">VivrePlay</span><svg className="home-preloader-route" viewBox="0 0 220 28" width="220" height="28" fill="none"><path d="M2 20C30 4 52 4 82 16S142 28 172 13 206 6 214 12" pathLength="1" strokeDasharray="1" strokeDashoffset="1" strokeWidth="2" strokeLinecap="round"/><circle cx="214" cy="12" r="4"/></svg></div></div>)}
     <section ref={heroRef} className={`home-hero ${motionPaused?'motion-paused':''}`} onPointerMove={moveHero} onPointerLeave={resetHero}>
       {!pokemon&&<picture className="home-hero-map"><source media="(max-width: 700px)" srcSet="/assets/one-piece-header-bg-mobile.webp"/><img src="/assets/one-piece-header-bg.webp" alt="" width="1920" height="1400" fetchPriority="high" decoding="async"/></picture>}
       <div className="hero-printings hero-duel hero-duel-left" aria-label={copy.leftName}>{leaders[2]&&<Link href={cardHref(leaders[2])} className="hero-card hero-card-0"><CardArt card={leaders[2]} imageWidth={360}/><small>{pokemon?leaders[2].name:leaders[2].code}</small></Link>}{leaders[3]&&<Link href={cardHref(leaders[3])} className="hero-card hero-card-2"><CardArt card={leaders[3]} imageWidth={360}/><small>{pokemon?leaders[3].name:leaders[3].code}</small></Link>}{!heroCardsReady&&<div className="hero-card-skeletons" aria-hidden="true"><i/><i/></div>}<Link href={pokemon?libraryHref:localize('/meta')} className="hero-matchup"><span>{copy.leftName}</span><ArrowUpRight size={17}/></Link></div>
