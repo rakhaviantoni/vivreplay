@@ -95,12 +95,15 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
           .to('.home-preloader-half-top',{yPercent:-101,duration:0.7,ease:'power4.inOut'},'<0.1')
           .to('.home-preloader-half-bottom',{yPercent:101,duration:0.7,ease:'power4.inOut'},'<');
       }else{
-        // The compass needle swings and settles, a route is charted, then the chart lifts away.
-        tl.fromTo('.home-preloader-mark',{rotate:-220,scale:0.7,opacity:0},{rotate:0,scale:1,opacity:1,duration:1.05,ease:'elastic.out(1,0.5)'})
-          .fromTo('.home-preloader-word',{y:12,opacity:0},{y:0,opacity:1,duration:0.42,ease:'power3.out'},0.35)
-          .fromTo('.home-preloader-route path',{strokeDashoffset:1},{strokeDashoffset:0,duration:0.85,ease:'power2.inOut'},0.3)
-          .fromTo('.home-preloader-route circle',{scale:0,opacity:0,transformOrigin:'50% 50%'},{scale:1,opacity:1,duration:0.28,ease:'back.out(2.2)'},'-=0.1')
-          .to(loader,{yPercent:-100,duration:0.7,ease:'power4.inOut'},'+=0.14');
+        // The compass needle swings and settles, charts a route to X, then fades cleanly into the hero.
+        tl.fromTo('.home-preloader-mark',{rotate:-220,scale:0.7,opacity:0},{rotate:0,scale:1,opacity:1,duration:0.95,ease:'elastic.out(1,0.5)'})
+          .fromTo('.home-preloader-word',{y:12,opacity:0},{y:0,opacity:1,duration:0.4,ease:'power3.out'},0.32)
+          .fromTo('.home-preloader-route-line',{strokeDashoffset:1},{strokeDashoffset:0,duration:0.78,ease:'power2.inOut'},0.28)
+          .fromTo('.home-preloader-x-1',{strokeDashoffset:1},{strokeDashoffset:0,duration:0.16,ease:'power3.out'},'-=0.08')
+          .fromTo('.home-preloader-x-2',{strokeDashoffset:1},{strokeDashoffset:0,duration:0.16,ease:'power3.out'},'-=0.06')
+          .fromTo('.home-preloader-x',{scale:0.86},{scale:1.12,duration:0.14,ease:'power2.out',yoyo:true,repeat:1,transformOrigin:'210px 12px'},'<')
+          .to('.home-preloader-inner',{y:-12,opacity:0,duration:0.32,ease:'power3.in'},'+=0.18')
+          .to(loader,{opacity:0,duration:0.42,ease:'power2.inOut'},'<0.08');
       }
     },loader);
     return()=>{
@@ -138,7 +141,7 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
     }
     gsap.registerPlugin(ScrollTrigger);
     const ctx=gsap.context(()=>{
-      if(heroRef.current){
+      if(heroRef.current&&preloaderDone){
         gsap.from('.home-hero-copy > *',{
           y:18,
           opacity:0,
@@ -147,6 +150,8 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
           ease:'power3.out',
           clearProps:'transform,opacity',
         });
+      }
+      if(heroRef.current){
         const heroMapImg=heroRef.current.querySelector('.home-hero-map img');
         if(heroMapImg){
           gsap.to(heroMapImg,{
@@ -199,7 +204,7 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
       });
     },mainRef);
     return()=>ctx.revert();
-  },[game,motionPaused]);
+  },[game,motionPaused,preloaderDone]);
   const onePieceCopy=language==='ID'?{
     heroEyebrow:'ONE PIECE CARD GAME',
     title:<>Kenali kartunya.<br/><em>Menangkan pertandingannya.</em></>,
@@ -280,7 +285,7 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
   return <main ref={mainRef} className={`home-page${pokemon?' is-pokemon':''}`}>
     {!preloaderDone&&(pokemon
       ?<div ref={preloaderRef} className="home-preloader is-pokemon" data-preloader aria-hidden="true"><div className="home-preloader-half home-preloader-half-top"/><div className="home-preloader-half home-preloader-half-bottom"/><div className="home-preloader-band"/><div className="home-preloader-ring"><span className="home-preloader-mark"><VivreMark size={34}/></span></div></div>
-      :<div ref={preloaderRef} className="home-preloader is-one-piece" data-preloader aria-hidden="true"><div className="home-preloader-inner"><span className="home-preloader-mark"><VivreMark size={64}/></span><span className="home-preloader-word">VivrePlay</span><svg className="home-preloader-route" viewBox="0 0 220 28" width="220" height="28" fill="none"><path d="M2 20C30 4 52 4 82 16S142 28 172 13 206 6 214 12" pathLength="1" strokeDasharray="1" strokeDashoffset="1" strokeWidth="2" strokeLinecap="round"/><circle cx="214" cy="12" r="4"/></svg></div></div>)}
+      :<div ref={preloaderRef} className="home-preloader is-one-piece" data-preloader aria-hidden="true"><div className="home-preloader-inner"><span className="home-preloader-mark"><VivreMark size={64}/></span><span className="home-preloader-word">VivrePlay</span><svg className="home-preloader-route" viewBox="0 0 224 28" width="224" height="28" fill="none"><path className="home-preloader-route-line" d="M2 20C28 4 50 4 78 16S136 27 166 13 192 7 202 12" pathLength="1" strokeDasharray="1" strokeDashoffset="1" strokeWidth="2" strokeLinecap="round"/><g className="home-preloader-x"><path className="home-preloader-x-1" d="M204 6L216 18" pathLength="1" strokeDasharray="1" strokeDashoffset="1" strokeWidth="2.4" strokeLinecap="round"/><path className="home-preloader-x-2" d="M216 6L204 18" pathLength="1" strokeDasharray="1" strokeDashoffset="1" strokeWidth="2.4" strokeLinecap="round"/></g></svg></div></div>)}
     <section ref={heroRef} className={`home-hero ${motionPaused?'motion-paused':''}`} onPointerMove={moveHero} onPointerLeave={resetHero}>
       {!pokemon&&<picture className="home-hero-map"><source media="(max-width: 700px)" srcSet="/assets/one-piece-header-bg-mobile.webp"/><img src="/assets/one-piece-header-bg.webp" alt="" width="1920" height="1400" fetchPriority="high" decoding="async"/></picture>}
       <div className="hero-printings hero-duel hero-duel-left" aria-label={copy.leftName}>{leaders[2]&&<Link href={cardHref(leaders[2])} className="hero-card hero-card-0"><CardArt card={leaders[2]} imageWidth={360}/><small>{pokemon?leaders[2].name:leaders[2].code}</small></Link>}{leaders[3]&&<Link href={cardHref(leaders[3])} className="hero-card hero-card-2"><CardArt card={leaders[3]} imageWidth={360}/><small>{pokemon?leaders[3].name:leaders[3].code}</small></Link>}{!heroCardsReady&&<div className="hero-card-skeletons" aria-hidden="true"><i/><i/></div>}<Link href={pokemon?libraryHref:localize('/meta')} className="hero-matchup"><span>{copy.leftName}</span><ArrowUpRight size={17}/></Link></div>

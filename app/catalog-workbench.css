@@ -158,10 +158,11 @@ body { font-family:var(--game-font); }
 html[data-theme='dark'] .home-preloader.is-one-piece { background:#08131d; color:#fffaf0; }
 .home-preloader-inner { display:grid; justify-items:center; gap:14px; }
 .home-preloader-word { font:600 22px/1 var(--display-font,var(--font-sans)); letter-spacing:-.03em; }
-.home-preloader-route { width:220px; height:28px; overflow:visible; color:#bd8530; }
+.home-preloader-route { width:224px; height:28px; overflow:visible; color:#bd8530; }
 .home-preloader-route path { stroke:currentColor; }
-.home-preloader-route circle { fill:currentColor; }
+.home-preloader-x path { stroke:#b84524; }
 html[data-theme='dark'] .home-preloader-route { color:#d7a73c; }
+html[data-theme='dark'] .home-preloader-x path { stroke:#e86f4c; }
 .home-preloader-mark { display:inline-grid; place-items:center; transform-origin:50% 50%; }
 .home-preloader.is-pokemon { background:transparent; }
 .home-preloader-half { position:absolute; left:0; right:0; height:50%; }
