@@ -12,6 +12,8 @@ import './catalog-workbench.css';
 import './mobile.css';
 import './card-scan.css';
 
+const homePreloaderCriticalCss=`.home-preloader{position:fixed;inset:0;z-index:10050;display:grid;place-items:center;overflow:hidden;pointer-events:none}.home-preloader.is-one-piece{background:#f7f1e5;color:#182e25}html[data-theme='dark'] .home-preloader.is-one-piece{background:#08131d;color:#fffaf0}.home-preloader-inner{display:grid;justify-items:center;gap:14px}.home-preloader-word{font:600 22px/1 var(--display-font,var(--font-sans));letter-spacing:-.03em}.home-preloader-route{width:224px;height:28px;overflow:visible;color:#bd8530}.home-preloader-route path{stroke:currentColor}.home-preloader-x path{stroke:#b84524}html[data-theme='dark'] .home-preloader-route{color:#d7a73c}html[data-theme='dark'] .home-preloader-x path{stroke:#e86f4c}.home-preloader-mark{display:inline-grid;place-items:center;transform-origin:50% 50%}.home-preloader.is-pokemon{background:transparent}.home-preloader-half{position:absolute;left:0;right:0;height:50%}.home-preloader-half-top{top:0;background:#d23b2f}.home-preloader-half-bottom{bottom:0;background:#f5f0e6}html[data-theme='dark'] .home-preloader-half-bottom{background:#121a23}.home-preloader-band{position:absolute;left:0;right:0;top:calc(50% - 5px);height:10px;background:#1d2024}.home-preloader-ring{position:relative;z-index:2;display:grid;place-items:center;width:76px;height:76px;border:6px solid #1d2024;border-radius:50%;background:#f5f0e6}html[data-theme='dark'] .home-preloader-ring{background:#121a23;border-color:#f5f0e6}html[data-home-preloader-seen='1'] .home-preloader{display:none!important}@media (prefers-reduced-motion:reduce){.home-preloader{display:none}}`;
+const homePreloaderBootScript=`try{var p=location.pathname.replace(/^\\/id(?=\\/|$)/,'')||'/';var k=p==='/pokemon'?'vivreplay:home-preloader:pokemon':p==='/'?'vivreplay:home-preloader:one-piece':'';if(k&&sessionStorage.getItem(k)==='1')document.documentElement.setAttribute('data-home-preloader-seen','1');}catch(e){}`;
 const siteName='VivrePlay';
 const description='A premium One Piece Card Game companion for cards, decks, collections, and play.';
 export const metadata:Metadata={
@@ -39,6 +41,8 @@ export default async function RootLayout({children}:{children:React.ReactNode}){
   return (
     <html lang={locale}>
       <head>
+        <style id="home-preloader-critical" dangerouslySetInnerHTML={{__html:homePreloaderCriticalCss}}/>
+        <script dangerouslySetInnerHTML={{__html:homePreloaderBootScript}}/>
         <link rel="preconnect" href="https://shqwaqxpxsyjafxdcibj.supabase.co"/>
         <link rel="preconnect" href="https://fonts.googleapis.com"/>
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous"/>
