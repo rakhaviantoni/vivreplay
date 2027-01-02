@@ -7,6 +7,7 @@ import gsap from 'gsap';
 import {ScrollTrigger} from 'gsap/ScrollTrigger';
 import {ArrowUpRightIcon as ArrowUpRight, SealCheckIcon as BadgeCheck, PlayCircleIcon as CirclePlay, StackIcon as Layers3, BooksIcon as Library, PauseIcon as Pause, PlayIcon as Play, ShoppingBagIcon as ShoppingBag, SwordIcon as Swords} from '@phosphor-icons/react';
 import {CardArt} from './card-art';
+import {VivreMark} from './brand-assets';
 import {DepthCarousel} from './depth-carousel';
 import {SetsExperience} from './sets-experience';
 import {useLocalizedRouter as useRouter} from '@/lib/use-localized-router';
@@ -52,6 +53,7 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
   const [heroCardsLoadedFor,setHeroCardsLoadedFor]=useState<'one-piece'|'pokemon'|null>(null);
   const heroCardsReady=heroCardsLoadedFor===game;
   const [motionPaused,setMotionPaused]=useState(false);
+  const [preloaderDone,setPreloaderDone]=useState(false);
   const routeLocale=useRouteLocale();
   const [localeOverride,setLocaleOverride]=useState<{route:'EN'|'ID';value:'EN'|'ID'}|null>(null);
   const language=localeOverride&&localeOverride.route===routeLocale?localeOverride.value:routeLocale;
@@ -59,6 +61,40 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
   const {data:account}=useAccount();
   const heroRef=useRef<HTMLElement>(null);
   const mainRef=useRef<HTMLElement>(null);
+  const preloaderRef=useRef<HTMLDivElement>(null);
+  const preloaderMarkRef=useRef<HTMLDivElement>(null);
+  const preloaderBarRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let seen=false;
+    try{seen=window.sessionStorage.getItem('vivreplay:home-preloader')==='1'}catch{}
+    if(reduced||seen){
+      setPreloaderDone(true);
+      return;
+    }
+    try{window.sessionStorage.setItem('vivreplay:home-preloader','1')}catch{}
+    const loader=preloaderRef.current;
+    const mark=preloaderMarkRef.current;
+    const bar=preloaderBarRef.current;
+    if(!loader||!mark||!bar){
+      setPreloaderDone(true);
+      return;
+    }
+    const safety=window.setTimeout(()=>setPreloaderDone(true),2000);
+    const tl=gsap.timeline({
+      onComplete:()=>{
+        window.clearTimeout(safety);
+        setPreloaderDone(true);
+      },
+    });
+    tl.fromTo(mark,{y:10,opacity:0},{y:0,opacity:1,duration:0.36,ease:'power3.out'})
+      .fromTo(bar,{scaleX:0},{scaleX:1,duration:0.68,ease:'power3.inOut'},0.06)
+      .to(loader,{yPercent:-100,duration:0.68,ease:'power4.inOut'},'+=0.08');
+    return()=>{
+      window.clearTimeout(safety);
+      tl.kill();
+    };
+  },[]);
   useEffect(()=>{let active=true;
     const catalogUrl=pokemon?`/api/cards/catalog?game=pokemon&language=${pokemonLanguage}&limit=500`:'/api/cards/catalog?language=EN&limit=500';
     const loadFeatured=async()=>{const response=await fetch(catalogUrl,{cache:'force-cache'});const rows=response.ok?(await response.json() as {cards:Row[]}).cards:[];if(!active)return;
@@ -229,6 +265,7 @@ export function HomeExperience({game='one-piece'}:{game?:'one-piece'|'pokemon'})
   const marketHref=localize(pokemon?'/market?game=pokemon':'/market');
   const vaultHref=localize(pokemon?'/vault?game=pokemon':'/vault');
   return <main ref={mainRef} className={`home-page${pokemon?' is-pokemon':''}`}>
+    {!preloaderDone&&<div ref={preloaderRef} className="home-preloader" data-preloader aria-hidden="true"><div className="home-preloader-inner"><div ref={preloaderMarkRef} className="home-preloader-brand"><VivreMark size={36}/><span>VivrePlay</span></div><div className="home-preloader-track"><div ref={preloaderBarRef} className="home-preloader-bar" data-preloader-bar/></div></div></div>}
     <section ref={heroRef} className={`home-hero ${motionPaused?'motion-paused':''}`} onPointerMove={moveHero} onPointerLeave={resetHero}>
       {!pokemon&&<picture className="home-hero-map"><source media="(max-width: 700px)" srcSet="/assets/one-piece-header-bg-mobile.webp"/><img src="/assets/one-piece-header-bg.webp" alt="" width="1920" height="1400" fetchPriority="high" decoding="async"/></picture>}
       <div className="hero-printings hero-duel hero-duel-left" aria-label={copy.leftName}>{leaders[2]&&<Link href={cardHref(leaders[2])} className="hero-card hero-card-0"><CardArt card={leaders[2]} imageWidth={360}/><small>{pokemon?leaders[2].name:leaders[2].code}</small></Link>}{leaders[3]&&<Link href={cardHref(leaders[3])} className="hero-card hero-card-2"><CardArt card={leaders[3]} imageWidth={360}/><small>{pokemon?leaders[3].name:leaders[3].code}</small></Link>}{!heroCardsReady&&<div className="hero-card-skeletons" aria-hidden="true"><i/><i/></div>}<Link href={pokemon?libraryHref:localize('/meta')} className="hero-matchup"><span>{copy.leftName}</span><ArrowUpRight size={17}/></Link></div>
